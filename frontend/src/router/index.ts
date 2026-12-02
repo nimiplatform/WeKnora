@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
 import { defineComponent } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -43,7 +43,7 @@ function hasPendingOIDCCallback() {
 }
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: typeof __NIMI_WEKNORA_CARRIER__ === "string" ? createWebHashHistory(window.location.pathname) : createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: "/",

@@ -2,6 +2,7 @@ package asr
 
 import (
 	"context"
+	"github.com/Tencent/WeKnora/internal/nimihost"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -88,6 +89,9 @@ func ConfigFromModel(m *types.Model) *Config {
 
 // NewASR creates an ASR instance based on the provided configuration.
 func NewASR(config *Config) (ASR, error) {
+	if nimihost.Enabled {
+		return nimiTranscriber{nimihost.Model{ID: config.ModelID, Slot: "audio.transcribe"}}, nil
+	}
 	a, err := newASR(config)
 	return wrapASRLangfuse(a, err)
 }

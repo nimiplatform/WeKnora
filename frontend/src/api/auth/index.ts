@@ -1,3 +1,4 @@
+import { isNimiDesktopWorkspace } from '@/utils/api-base'
 import { post, get, put } from '@/utils/request'
 import i18n from '@/i18n'
 
@@ -308,6 +309,7 @@ export function autoSetup(): Promise<LoginResponse> {
   const request = (async () => {
     try {
       const nativeApp = (window as any).go?.main?.App
+      if (isNimiDesktopWorkspace()) return await post('/api/v1/auth/auto-setup', {}) as unknown as LoginResponse
       if (!nativeApp?.GetAutoSetupToken) return { success: false, message: 'Desktop authentication required' }
       const token = await nativeApp.GetAutoSetupToken()
       const response = await post('/api/v1/auth/auto-setup', {}, {

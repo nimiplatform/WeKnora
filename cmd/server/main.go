@@ -24,10 +24,14 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/nimihost"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -43,13 +47,29 @@ import (
 )
 
 func main() {
+	var hostProof string
+	if nimihost.Enabled {
+		hostProof = os.Getenv("WEKNORA_HOST_PROOF")
+		_ = os.Unsetenv("WEKNORA_HOST_PROOF")
+		if len(hostProof) != 64 {
+			fmt.Fprintln(os.Stderr, "Missing WeKnora host proof")
+			os.Exit(1)
+		}
+		if err := nimihost.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		gin.DefaultWriter, gin.DefaultErrorWriter = os.Stderr, os.Stderr
+	}
 	// Load dotenv configuration before any container provider reads it.
 	// Explicit ENV_FILE is honored on every build; automatic .env.lite
 	// discovery is scoped to Lite builds (internal/handler.Edition is
 	// injected at build time), so a standard binary built in the repo root
 	// never picks up Lite defaults. Process variables remain authoritative.
-	if err := envfile.Load(handler.Edition == "lite"); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	if !nimihost.Enabled {
+		if err := envfile.Load(handler.Edition == "lite"); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+		}
 	}
 	// Dotenv loading happens after the logger package initialized, so
 	// re-apply file-based LOG_LEVEL / LOG_PATH (mirrors cmd/desktop).
@@ -89,11 +109,37 @@ func main() {
 		}
 
 		addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
+		if nimihost.Enabled {
+			handler.SetLiteSetupToken(hostProof)
+			addr = "127.0.0.1:0"
+			server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-WeKnora-Process")), []byte(hostProof)) != 1 {
+					http.Error(w, "WeKnora host required", http.StatusForbidden)
+					return
+				}
+				r.Header.Del("X-WeKnora-Process")
+				// Retain the upstream route table for RBAC and command discovery. In the
+				// supervised edition provider administration belongs to Nimi's AI settings.
+				if !nimiBusinessRoute(r.Method, r.URL.Path) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(`{"success":false,"message":"Configure AI models in Nimi model settings."}`))
+					return
+				}
+				router.ServeHTTP(w, r)
+			})
+		}
 		listener, err := listenWithRetry(addr, 10, 300*time.Millisecond)
 		if err != nil {
 			return fmt.Errorf("failed to start server: %v", err)
 		}
 
+		if nimihost.Enabled {
+			if err := nimihost.Ready(listener.Addr().(*net.TCPAddr).Port); err != nil {
+				_ = listener.Close()
+				return err
+			}
+		}
 		ctx, done := context.WithCancel(context.Background())
 		modelCatalogSvc.Start(ctx)
 
@@ -109,8 +155,11 @@ func main() {
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, shutdownSignals...)
 		go func() {
-			sig := <-signals
-			logger.Infof(context.Background(), "Received signal: %v, starting server shutdown...", sig)
+			select {
+			case <-signals:
+			case <-nimihost.Disconnected():
+			}
+			logger.Infof(context.Background(), "Starting server shutdown")
 
 			drainBudget, cleanupBudget := runtime.ShutdownBudgets(cfg.Server.ShutdownTimeout)
 			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), drainBudget)
@@ -159,4 +208,25 @@ func main() {
 	if err != nil {
 		logger.Fatalf(context.Background(), "Failed to run application: %v", err)
 	}
+}
+
+func nimiBusinessRoute(method, path string) bool {
+	if method == http.MethodOptions {
+		return true
+	}
+	const models = "/api/v1/models"
+	if path == models {
+		return method == http.MethodGet
+	}
+	if tail, ok := strings.CutPrefix(path, models+"/"); ok {
+		id, part, _ := strings.Cut(tail, "/")
+		if !strings.HasPrefix(id, "nimi-") {
+			return false
+		}
+		return method == http.MethodGet && part == "" || method == http.MethodPost && part == "debug"
+	}
+	if tail, ok := strings.CutPrefix(path, "/api/v1/initialization/"); ok {
+		return strings.HasPrefix(tail, "config/") || strings.HasPrefix(tail, "initialize/") || strings.HasPrefix(tail, "extract/")
+	}
+	return true
 }

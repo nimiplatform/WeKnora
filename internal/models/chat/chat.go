@@ -8,6 +8,7 @@ package chat
 import (
 	"context"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/nimihost"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/models/api"
@@ -119,6 +120,9 @@ func ConfigFromModel(m *types.Model, appID, appSecret string) *ChatConfig {
 
 // NewChat 创建聊天实例
 func NewChat(config *ChatConfig, ollamaService *ollama.OllamaService) (Chat, error) {
+	if nimihost.Enabled {
+		return nimiChat{nimihost.Model{ID: config.ModelID, Slot: "text.generate"}}, nil
+	}
 	var c Chat
 	var err error
 	switch strings.ToLower(string(config.Source)) {

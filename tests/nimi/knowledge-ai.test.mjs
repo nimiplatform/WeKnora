@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { KnowledgeAI } from '../../dist-electron/knowledge-ai.js'
+
+test('index and query share a durable embedding space across host restarts', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'weknora-space-'))
+  t.after(() => rm(root, { force: true, recursive: true }))
+  const calls = []
+  let spaceId = 'space-a'
+  const services = {
+    ai: {
+      scenario: {
+        execute: async (spec) => {
+          calls.push(spec)
+          return { output: { type: 'text-embed', spaceId, vectors: [[0.25, 0.75]] } }
+        },
+      },
+    },
+  }
+  const file = join(root, 'workspace.sqlite')
+  let host = new KnowledgeAI(services, file)
+  const signal = new AbortController().signal
+  const input = {
+    modelId: 'kb-embedding',
+    texts: ['青竹服务台'],
+    dimensions: 0,
+    purpose: 'retrieval-document',
+  }
+  try {
+    assert.deepEqual(await host.request('knowledge.embed', input, signal), [[0.25, 0.75]])
+    host.close()
+    host = new KnowledgeAI(services, file)
+    assert.deepEqual(
+      await host.request('knowledge.embed', { ...input, purpose: 'retrieval-query' }, signal),
+      [[0.25, 0.75]],
+    )
+    spaceId = 'space-b'
+    await assert.rejects(host.request('knowledge.embed', input, signal), /embedding space has changed/)
+    assert.deepEqual(
+      calls.map((x) => x.purpose),
+      ['retrieval-document', 'retrieval-query', 'retrieval-document'],
+    )
+  } finally {
+    host.close()
+  }
+})
+
+test('WeKnora tool replies retain their association through the public transcript contract', async (t) => {
+  const { validateNimiLocalAppTextInput } = await import('@nimiplatform/sdk/app')
+  const host = new KnowledgeAI(
+    {
+      ai: {
+        scenario: {
+          execute: async ({ type, ...input }) => {
+            assert.equal(type, 'text-generate')
+            const valid = validateNimiLocalAppTextInput(input)
+            assert.equal(valid.messages.at(-1).turnItems[0].toolResult.toolCallId, 'read-1')
+            return {
+              output: {
+                type: 'text-generate',
+                items: [{ type: 'text', text: '松果阅览室' }],
+                finishReason: 'stop',
+              },
+            }
+          },
+        },
+      },
+    },
+    ':memory:',
+  )
+  t.after(() => host.close())
+  const out = await host.request(
+    'knowledge.answer',
+    {
+      messages: [
+        { role: 'user', content: '读书会在哪里举行？' },
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'read-1', function: { name: 'search_knowledge', arguments: '{"query":"读书会"}' } },
+          ],
+        },
+        { role: 'tool', content: '在松果阅览室举行。', tool_call_id: 'read-1' },
+      ],
+      options: {},
+    },
+    new AbortController().signal,
+    () => {},
+  )
+  assert.equal(out.content, '松果阅览室')
+})
+
+test('external retrieval models expose the image support of their selected target', async (t) => {
+  const selection = (capabilityContract, supportedFeatures) => ({
+    capabilityContract,
+    state: 'ready',
+    resource: { oneofKind: 'external', external: { target: { supportedFeatures } } },
+  })
+  const host = new KnowledgeAI({
+    aiConfig: { get: async () => ({
+      effectiveSelections: [selection('text.embed', ['input.image']), selection('text.rerank', [])],
+    }) },
+  }, ':memory:')
+  t.after(() => host.close())
+  const signal = new AbortController().signal
+  const binding = (slot) => host.request('knowledge.retrievalBinding', { slot, modelId: 'library' }, signal)
+  assert.deepEqual(await binding('text.embed'), { images: true, width: 0 })
+  assert.deepEqual(await binding('text.rerank'), { images: false, width: 0 })
+})

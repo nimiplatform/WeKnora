@@ -1,0 +1,31 @@
+builtin_models:
+  - id: nimi-knowledgeqa
+    name: "Nimi · Chat"
+    type: KnowledgeQA
+    source: remote
+    status: active
+    is_default: true
+  - id: nimi-embedding
+    name: "Nimi · Semantic search"
+    type: Embedding
+    source: remote
+    status: active
+    is_default: true
+  - id: nimi-rerank
+    name: "Nimi · Reranking"
+    type: Rerank
+    source: remote
+    status: active
+    is_default: true
+  - id: nimi-vllm
+    name: "Nimi · Document images"
+    type: VLLM
+    source: remote
+    status: active
+    is_default: true
+  - id: nimi-asr
+    name: "Nimi · Transcription"
+    type: ASR
+    source: remote
+    status: active
+    is_default: true

@@ -64,6 +64,16 @@ Beyond the three modes:
 - **Permissions and operations**: multi-workspace RBAC (four roles, per-resource ownership, per-workspace audit log), several storage instances per workspace, a runtime task-queue dashboard with worker-pool governance, and Langfuse tracing for agent steps, token usage and pipelines.
 - **Deployment**: LLMs, vector databases and storage backends are all swappable. Deploy locally or on a private cloud and keep the data in your own environment.
 
+## Nimi development
+
+This fork preserves Tencent/WeKnora 0.9.1 at `975b10c3df8b99c6ec0917fb034e5d4a6dadec71`. The Nimi desktop entry uses the original Vue product and Go Lite service. The Electron host owns its private workspace, local document reader and protected AI calls. Existing Docker and Wails documentation describes the upstream distribution.
+
+Work from the repository root with Node 24, pnpm 10.34.7, Go 1.26, Rust/Cargo, a C toolchain, Bash, and uv with Python 3.12. During local prerelease development, resolve the declared Nimi dependencies through complete npm tarballs in `.nimi/local/packages` as described in the Nimi App Tools README. The tested source-local macOS cohort uses App Tools 0.16.0-rc.36, SDK 0.24.0-rc.19, Kit and its darwin-arm64 binding 0.24.0-rc.31, and nimi-coding 0.7.1.
+
+Run `pnpm install`, then `pnpm dev` with a compatible Nimi Home signed in and Developer Mode enabled. For existing data, use `pnpm dev -- --list-registrations` and `pnpm dev -- --resume <selector>` with the selector from the current Home. The initial build prepares the pinned anydoc library and Python document reader. The Go service uses an authenticated loopback listener. The Python reader uses a private local socket. Neither receives Nimi credentials.
+
+The current host profile contains `weknora/<workspace-id>/knowledge.db`, `files/` and `workspace.sqlite`. The latter binds model indexes to their Runtime embedding space and holds WeKnora service keys. Choose another registered workspace for independent data. HTML, DOCX, Markdown, plain text and audio follow the upstream ingestion path. New model routes and independent operating systems need their own acceptance.
+
 ## Quick Start
 
 <table>

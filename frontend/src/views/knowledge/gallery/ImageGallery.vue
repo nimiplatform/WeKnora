@@ -13,8 +13,10 @@ import { updateMyPreferences } from '@/api/auth'
 import EmptyState from '@/components/EmptyState.vue'
 import { galleryImageRequest } from './galleryImageSrc'
 import GalleryViewer, { type GalleryAttrRow } from './GalleryViewer.vue'
+import VisualSearch from './VisualSearch.vue'
 import GallerySourcePicker from './GallerySourcePicker.vue'
 
+const nimiCarrier = typeof __NIMI_WEKNORA_CARRIER__ === "string"
 const props = defineProps<{
   knowledgeBaseId: string
   canEdit?: boolean
@@ -703,6 +705,7 @@ watch(
       </div>
 
       <div class="ig-toolbar__trailing">
+        <VisualSearch v-if="nimiCarrier" :knowledge-base-id="knowledgeBaseId" @open="id => emit('open-source-doc', id)" />
         <t-input
           v-model="keyword"
           :placeholder="t(`${NS}.searchPlaceholder`)"

@@ -63,3 +63,12 @@ miniprogram/project.private.config.json
 
 # Locally built BrowserSkill runtime and extension bundles
 /artifacts/browserskill/
+
+# Nimi authoring inputs and isolated development output
+!/.nimi/
+/.nimi/local/
+!/.agents/
+/dist-web/
+/dist-electron/
+/dist-electron-package/
+/nimi-web-*.zip

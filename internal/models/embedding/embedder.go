@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/nimihost"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -142,6 +143,9 @@ func ConfigFromModel(m *types.Model, appID, appSecret string) Config {
 
 // NewEmbedder creates an embedder based on the configuration
 func NewEmbedder(config Config, pooler EmbedderPooler, ollamaService *ollama.OllamaService) (Embedder, error) {
+	if nimihost.Enabled {
+		return nil, errors.New("Open the embedding model through the Nimi workspace")
+	}
 	e, err := newEmbedder(config, pooler, ollamaService)
 	if err != nil {
 		return e, err

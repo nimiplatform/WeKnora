@@ -20,3 +20,5 @@ docs/swagger.yaml text eol=lf linguist-generated=true
 
 # Unified diffs use a space to mark empty context lines.
 patches/browserskill/*.patch whitespace=-blank-at-eol
+
+LICENSE -text

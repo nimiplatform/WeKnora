@@ -60,7 +60,11 @@
     "tsx": "^4.23.1",
     "typescript": "~6.0.3",
     "vite": "^7.3.5",
-    "vue-tsc": "^3.2.8"
+    "vue-tsc": "^3.2.8",
+    "@vue/compiler-sfc": "^3.5.34",
+    "@vue/compiler-dom": "^3.5.34",
+    "@vue/server-renderer": "^3.5.34",
+    "@intlify/core-base": "^11.4.2"
   },
   "overrides": {
     "lightningcss": "none",

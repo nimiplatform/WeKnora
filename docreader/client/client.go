@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/docreader/proto"
@@ -63,7 +64,11 @@ func NewClientWithAuth(addr string, authConfig *AuthConfig) (*Client, error) {
 	}
 
 	startTime := time.Now()
-	conn, err := grpc.Dial("dns:///"+addr, opts...)
+	target := addr
+	if !strings.HasPrefix(addr, "unix:///") {
+		target = "dns:///" + addr
+	}
+	conn, err := grpc.Dial(target, opts...)
 	if err != nil {
 		Logger.Printf("ERROR: Failed to connect to DocReader service: %v", err)
 		return nil, err

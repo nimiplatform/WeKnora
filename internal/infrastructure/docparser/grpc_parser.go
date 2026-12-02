@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -70,7 +71,11 @@ func (p *GRPCDocumentReader) connect(addr string) error {
 	}
 
 	start := time.Now()
-	conn, err := grpc.Dial("dns:///"+addr, opts...)
+	target := addr
+	if !strings.HasPrefix(addr, "unix:///") {
+		target = "dns:///" + addr
+	}
+	conn, err := grpc.Dial(target, opts...)
 	if err != nil {
 		return fmt.Errorf("failed to connect to docreader: %w", err)
 	}

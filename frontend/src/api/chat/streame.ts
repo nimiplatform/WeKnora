@@ -1,3 +1,4 @@
+import { businessFetch } from '@/nimi/business-fetch'
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import { ref, onUnmounted } from 'vue';
 import { generateRandomString } from '@/utils/index';
@@ -234,6 +235,7 @@ export function useStream() {
         armIdle();
         try {
           await Promise.race([idle, fetchEventSource(url, {
+        fetch: businessFetch,
         method: streamMethod,
         headers: {
           "Content-Type": "application/json",

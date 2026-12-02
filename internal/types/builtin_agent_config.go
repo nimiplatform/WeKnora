@@ -3,6 +3,7 @@ package types
 import (
 	"context"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/nimihost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,10 @@ func LoadBuiltinAgentsConfig(configDir string) error {
 		builtinAgentEntries = make(map[string]*BuiltinAgentEntry, len(file.BuiltinAgents))
 		for i := range file.BuiltinAgents {
 			entry := &file.BuiltinAgents[i]
+			if nimihost.Enabled {
+				entry.Config.ModelID = "nimi-knowledgeqa"
+				entry.Config.RerankModelID = "nimi-rerank"
+			}
 			builtinAgentEntries[entry.ID] = entry
 		}
 

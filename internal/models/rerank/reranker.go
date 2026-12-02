@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/nimihost"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -150,6 +151,9 @@ func ConfigFromModel(m *types.Model, appID, appSecret string) *RerankerConfig {
 
 // NewReranker creates a reranker based on the configuration
 func NewReranker(config *RerankerConfig) (Reranker, error) {
+	if nimihost.Enabled {
+		return nil, fmt.Errorf("open reranking through the Nimi workspace")
+	}
 	r, err := newReranker(config)
 	if err != nil {
 		return r, err

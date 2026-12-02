@@ -1,0 +1,17 @@
+import { spawnSync } from 'node:child_process'
+
+const checks = [
+  ['go', ['test', '-race', '-tags', 'nimi', './internal/nimihost']],
+  ['go', ['test', '-tags', 'sqlite_fts5', './internal/models/...', './cmd/server']],
+  ['pnpm', ['exec', 'tsc', '-p', 'tsconfig.electron.json']],
+  [process.execPath, ['--test', 'tests/nimi/knowledge-ai.test.mjs']],
+  ['pnpm', ['--filter', 'knowledage-base', 'test']],
+]
+for (const [command, args] of checks) {
+  const result = spawnSync(command, args, {
+    stdio: 'inherit',
+    shell: process.platform === 'win32' && command === 'pnpm',
+  })
+  if (result.error) console.error(result.error.message)
+  if (result.status !== 0) process.exitCode = 1
+}

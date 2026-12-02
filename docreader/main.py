@@ -4,6 +4,7 @@ import re
 import signal
 import sys
 import traceback
+import threading
 import uuid
 from concurrent import futures
 from typing import Optional
@@ -415,18 +416,21 @@ def main():
         logger.error("Refusing to start: %s", e)
         sys.exit(1)
 
+    socket_path = os.environ.get("WEKNORA_PARSER_SOCKET")
+    address = f"unix://{socket_path}" if socket_path else f"[::]:{CONFIG.grpc_port}"
     if tls_credentials:
-        server.add_secure_port(f"[::]:{CONFIG.grpc_port}", tls_credentials)
-        logger.info("Server starting on port %d with TLS", CONFIG.grpc_port)
+        server.add_secure_port(address, tls_credentials)
     else:
-        server.add_insecure_port(f"[::]:{CONFIG.grpc_port}")
-        logger.warning(
-            "Server starting on port %d WITHOUT TLS (insecure mode)", CONFIG.grpc_port
-        )
-
+        server.add_insecure_port(address)
     server.start()
+    if socket_path:
+        def stop_when_parent_closes():
+            sys.stdin.buffer.read()
+            server.stop(3)
 
-    logger.info("Server started on port %d", CONFIG.grpc_port)
+        threading.Thread(target=stop_when_parent_closes, daemon=True).start()
+        print("WEKNORA_DOCREADER_READY", flush=True)
+    logger.info("Server started at %s", address)
     logger.info("Server is ready to accept connections")
 
     signal.signal(signal.SIGTERM, lambda _signum, _frame: server.stop(0))

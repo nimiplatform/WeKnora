@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/nimihost"
 	"io"
 	"net/http"
 	"strings"
@@ -284,10 +285,28 @@ func (h *ModelHandler) ListModels(c *gin.Context) {
 
 	logger.Infof(ctx, "Retrieved model list successfully, Tenant ID: %d, Total: %d models", tenantID, len(models))
 
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    dto.NewModelResponses(ctx, models),
-	})
+	rows := dto.NewModelResponses(ctx, models)
+	if nimihost.Enabled {
+		var config map[string]struct{ Ready, Images bool }
+		if err := nimihost.Call(ctx, "knowledge.config", struct{}{}, &config); err != nil {
+			c.Error(errors.NewServiceUnavailableError(err.Error()))
+			return
+		}
+		slots := map[types.ModelType]string{types.ModelTypeKnowledgeQA: "text.generate", types.ModelTypeVLLM: "text.generate", types.ModelTypeEmbedding: "text.embed", types.ModelTypeRerank: "text.rerank", types.ModelTypeASR: "audio.transcribe"}
+		for _, row := range rows {
+			slot := config[slots[row.Type]]
+			inputs := []string{"text"}
+			if row.Type == types.ModelTypeASR {
+				inputs = []string{"audio"}
+			}
+			if slot.Images {
+				inputs = append(inputs, "image")
+			}
+			row.Capabilities = &modelruntime.Capabilities{Provider: "nimi", Input: inputs}
+			row.Parameters.SupportsVision = slot.Images
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": rows})
 }
 
 const modelDebugMaxInputBytes = 64 * 1024

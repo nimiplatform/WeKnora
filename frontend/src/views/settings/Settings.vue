@@ -88,12 +88,13 @@
 
         <!-- WeKnora Cloud -->
         <div v-if="currentSection === 'weknoracloud'" class="section">
-          <WeKnoraCloudSettings />
+          <WeKnoraCloudSettings v-if="!nimiCarrier" />
         </div>
 
         <!-- 模型配置 -->
         <div v-if="currentSection === 'models'" class="section">
-          <ModelSettings />
+          <button v-if="nimiCarrier" @click="openNimiModels">{{ t('settings.modelManagement') }} · Nimi</button>
+          <ModelSettings v-else />
         </div>
 
         <!-- 网络搜索配置 -->
@@ -405,7 +406,7 @@ const navItems = computed(() => {
   if (!authStore.currentTenantRole && !authStore.canAccessAllTenants) {
     return [] as NavItem[]
   }
-  return all.filter((it) => canSeeSection(it.key) && isSectionSupported(it.key))
+  return all.filter((it) => !(typeof __NIMI_WEKNORA_CARRIER__ === "string" && ["ollama","weknoracloud","model-catalog"].includes(it.key)) && canSeeSection(it.key) && isSectionSupported(it.key))
 })
 
 const navGroups = computed<NavGroup[]>(() => {
@@ -657,6 +658,8 @@ watch(currentSection, () => {
 onUnmounted(() => {
   window.removeEventListener('settings-nav', handleSettingsNav as EventListener)
 })
+const nimiCarrier = typeof __NIMI_WEKNORA_CARRIER__ === 'string'
+function openNimiModels() { window.dispatchEvent(new Event('weknora-model-settings')) }
 </script>
 
 <style lang="less">

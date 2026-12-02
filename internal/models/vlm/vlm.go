@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/nimihost"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -115,6 +116,9 @@ func stringMapToAnyMap(in map[string]string) map[string]any {
 
 // NewVLM creates a VLM instance based on the provided configuration.
 func NewVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
+	if nimihost.Enabled {
+		return nimiVision{nimihost.Model{ID: config.ModelID, Slot: "text.generate"}}, nil
+	}
 	v, err := newVLM(config, ollamaService)
 	if err != nil {
 		return v, err

@@ -1,3 +1,4 @@
+import { businessFetch, usesWebWorkspace } from '@/nimi/business-fetch'
 // src/utils/request.js
 import axios from "axios";
 import { generateRandomString, MAX_FILE_SIZE_MB, MAX_SKILL_BUNDLE_SIZE_MB } from "./index";
@@ -55,6 +56,7 @@ function withHttpStatus<T>(data: T, status: number): T {
 
 // 创建Axios实例
 const instance = axios.create({
+  ...(usesWebWorkspace() ? { adapter: "fetch", env: { fetch: businessFetch } } : {}),
   baseURL: BASE_URL, // 使用配置的API基础URL
   timeout: 30000, // 请求超时时间
   headers: {
