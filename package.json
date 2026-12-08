@@ -11,11 +11,12 @@
     "node": ">=24.22.3 <25.0.0"
   },
   "dependencies": {
-    "@nimiplatform/kit": "^0.24.0-rc.31",
-    "@nimiplatform/sdk": "^0.24.0-rc.19"
+    "@nimiplatform/app-shell": "^0.24.0-rc.32",
+    "@nimiplatform/kit": "^0.24.0-rc.32",
+    "@nimiplatform/sdk": "^0.24.0-rc.20"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "^0.16.0-rc.36",
+    "@nimiplatform/app-tools": "^0.16.0-rc.37",
     "@nimiplatform/nimi-coding": "0.7.1",
     "@electron/packager": "^20.3.0",
     "electron": "^45.4.1",
@@ -44,6 +45,7 @@
     "postinstall": "install-electron --no",
     "dev:web": "nimi-app dev --platform web",
     "dev:web-renderer": "vite frontend --config vite.web.config.ts",
+    "build:web": "vite build frontend --config vite.web.config.ts --mode web",
     "build:web:release": "vite build frontend --config vite.web.config.ts --mode web-release",
     "build:service": "node scripts/build-nimi-service.mjs"
   }
