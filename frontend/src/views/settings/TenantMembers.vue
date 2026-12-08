@@ -510,6 +510,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { copyWithToast } from '@/utils/clipboard'
@@ -539,6 +540,7 @@ import {
 } from '@/api/tenant/audit-log'
 
 const { t, tm, locale } = useI18n()
+const router = useRouter()
 const authStore = useAuthStore()
 
 /** 悬停层限制在视口内，内容由内部滚动 */
@@ -1323,8 +1325,8 @@ watch(shareLinkPopupVisible, (open) => {
 function absoluteInviteURL(raw: string): string {
   if (!raw) return ''
   if (/^https?:\/\//i.test(raw)) return raw
-  const origin = (typeof window !== 'undefined' && window.location && window.location.origin) || ''
-  return raw.startsWith('/') ? origin + raw : origin + '/' + raw
+  const route = raw.startsWith('/') ? raw : '/' + raw
+  return new URL(router.resolve(route).href, window.location.href).href
 }
 
 async function copyText(text: string) {

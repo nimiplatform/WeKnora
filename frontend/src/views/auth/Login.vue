@@ -418,7 +418,8 @@ const oidcEnabled = ref(false)
 const oidcProviderName = ref('')
 // Wait for configuration before showing a registration entry.
 const registrationMode = ref('')
-const registrationEnabled = computed(() => canRegister(registrationMode.value, !!inviteLookup.value))
+const remoteWorkspace = typeof __NIMI_WEKNORA_CARRIER__ !== 'undefined' && __NIMI_WEKNORA_CARRIER__ === 'web'
+const registrationEnabled = computed(() => !remoteWorkspace && canRegister(registrationMode.value, !!inviteLookup.value))
 const complexPasswordEnabled = ref(false)
 
 // invite-link state. When the URL carries ?token=xxx we resolve it to
