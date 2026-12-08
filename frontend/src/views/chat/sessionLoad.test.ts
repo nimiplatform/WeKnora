@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { historyHasMoreAfterAttempt } from '../../utils/historyPagination'
 
 // Exercise the page's actual load and route handlers with deferred transports.
-const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8')
+const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 function block(from: string, to: string) {
   const start = source.indexOf(from)
   const end = source.indexOf(to, start)

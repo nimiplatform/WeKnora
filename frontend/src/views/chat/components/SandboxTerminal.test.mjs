@@ -8,7 +8,7 @@ const terminal = readFileSync(new URL('./SandboxTerminal.vue', import.meta.url),
 const theme = readFileSync(new URL('../../../assets/theme/theme.css', import.meta.url), 'utf8')
 const promptUrl = new URL('../../../../../docker/sandbox-pty-prompt.sh', import.meta.url)
 const prompt = readFileSync(promptUrl, 'utf8')
-const promptPath = fileURLToPath(promptUrl)
+const promptPath = fileURLToPath(promptUrl).replaceAll('\\', '/')
 
 test('xterm palette keeps prompt green but ls directories blue', () => {
   assert.match(theme, /--td-brand-color-4: #07c05f/)

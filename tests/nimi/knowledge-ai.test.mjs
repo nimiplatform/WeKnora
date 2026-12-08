@@ -111,3 +111,47 @@ test('external retrieval models expose the image support of their selected targe
   assert.deepEqual(await binding('text.embed'), { images: true, width: 0 })
   assert.deepEqual(await binding('text.rerank'), { images: false, width: 0 })
 })
+
+test('embedding and text generation pass declared Wave D3 slot selections', async (t) => {
+  const selections = []
+  const host = new KnowledgeAI(
+    {
+      ai: {
+        scenario: {
+          execute: async (spec, options) => {
+            selections.push({ type: spec.type, slotId: options?.selection?.slotId })
+            if (spec.type === 'text-embed') {
+              return { output: { type: 'text-embed', spaceId: 'slot-space', vectors: [[0.5, 0.5]] } }
+            }
+            return {
+              output: {
+                type: 'text-generate',
+                items: [{ type: 'text', text: 'ok' }],
+                finishReason: 'stop',
+              },
+            }
+          },
+        },
+      },
+    },
+    ':memory:',
+  )
+  t.after(() => host.close())
+  const signal = new AbortController().signal
+  await host.request(
+    'knowledge.embed',
+    { modelId: 'slot-kb', texts: ['hello'], dimensions: 0, purpose: 'retrieval-query' },
+    signal,
+    () => {},
+  )
+  await host.request(
+    'knowledge.answer',
+    { messages: [{ role: 'user', content: 'hi' }], options: {} },
+    signal,
+    () => {},
+  )
+  assert.deepEqual(selections, [
+    { type: 'text-embed', slotId: 'embed' },
+    { type: 'text-generate', slotId: 'main' },
+  ])
+})

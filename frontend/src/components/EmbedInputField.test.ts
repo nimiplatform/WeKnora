@@ -31,6 +31,7 @@ async function fixture(showFileUploadToggle = true) {
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === '@/utils/embedToast') return { embedToast: (message: string) => alerts.push(message) }
       if (name === '@/utils/embedFile') return require('../utils/embedFile.ts')
+      if (name === '@/nimi/business-fetch') return { workspaceOnline: { value: true } }
       if (name.endsWith('.svg')) return 'send.svg'
       throw new Error(`Unexpected import: ${name}`)
     },
