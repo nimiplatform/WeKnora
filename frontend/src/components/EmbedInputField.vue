@@ -104,6 +104,7 @@
           type="button"
           class="embed-send-btn"
           :class="{ disabled: !canSend }"
+          :disabled="!canSend"
           :aria-label="t('input.send')"
           @click="submit"
         >
@@ -118,6 +119,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { embedToast } from '@/utils/embedToast'
+import { workspaceOnline } from '@/nimi/business-fetch'
 import { isEmbedImageFile } from '@/utils/embedFile'
 
 const props = defineProps<{
@@ -158,7 +160,8 @@ const uploadedImages = ref<Array<{ file: File; preview: string }>>([])
 const uploadedAttachments = ref<Array<{ file: File }>>([])
 
 const canSend = computed(() =>
-  query.value.trim().length > 0 || uploadedImages.value.length > 0 || uploadedAttachments.value.length > 0)
+  workspaceOnline.value &&
+  (query.value.trim().length > 0 || uploadedImages.value.length > 0 || uploadedAttachments.value.length > 0))
 
 const toggleWebSearch = () => {
   const next = !props.webSearchEnabled

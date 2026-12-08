@@ -139,7 +139,13 @@ export default defineConfig({
     },
   },
   plugins: [
-    vue(),
+    vue({
+      template: {
+        compilerOptions: {
+          isCustomElement: (tag) => tag.startsWith('nimi-'),
+        },
+      },
+    }),
     vueJsx(),
     embedHtmlDevFallback(),
     pdfJsAssets(),

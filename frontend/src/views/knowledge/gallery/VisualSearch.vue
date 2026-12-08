@@ -51,6 +51,10 @@ function open() {
   reset()
   dialog.value?.showModal()
 }
+function openHit(hit: Hit) {
+  dialog.value?.close()
+  emit('open', hit.knowledge_id)
+}
 function choose(event: Event) {
   file.value = (event.target as HTMLInputElement).files?.[0]
   results.value = undefined
@@ -134,10 +138,7 @@ async function search() {
           :key="hit.id"
           class="hit"
           type="button"
-          @click="
-            dialog?.close()
-            emit('open', hit.knowledge_id)
-          "
+          @click="openHit(hit)"
         >
           {{ hit.knowledge_title || text('Open source document', '打开来源文档')
           }}<small>{{ preview(hit.content) }}</small>

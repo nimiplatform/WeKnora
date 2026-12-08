@@ -93,7 +93,13 @@
 
         <!-- 模型配置 -->
         <div v-if="currentSection === 'models'" class="section">
-          <button v-if="nimiCarrier" @click="openNimiModels">{{ t('settings.modelManagement') }} · Nimi</button>
+          <div v-if="nimiCarrier" class="nimi-model-slots">
+            <nimi-model-pill slot-id="main"></nimi-model-pill>
+            <nimi-model-pill slot-id="embed"></nimi-model-pill>
+            <nimi-model-pill slot-id="rerank"></nimi-model-pill>
+            <nimi-model-pill slot-id="transcribe"></nimi-model-pill>
+            <button type="button" @click="openNimiModels">{{ t('settings.modelManagement') }} · Nimi</button>
+          </div>
           <ModelSettings v-else />
         </div>
 

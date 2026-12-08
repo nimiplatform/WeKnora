@@ -147,7 +147,7 @@
             </svg>
           </span>
         </div>
-        <template v-if="!authStore.isLiteMode">
+        <template v-if="!authStore.isLiteMode || usesWebWorkspace()">
           <div class="menu-divider"></div>
           <div class="menu-item danger" @click="handleLogout">
             <t-icon name="logout" class="menu-icon" />
@@ -221,6 +221,7 @@ import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { logout as logoutApi } from '@/api/auth'
+import { usesWebWorkspace } from '@/nimi/business-fetch'
 import { useI18n } from 'vue-i18n'
 import CreateTenantDialog from '@/components/CreateTenantDialog.vue'
 import GlobalInvitationBell from '@/components/GlobalInvitationBell.vue'

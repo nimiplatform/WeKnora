@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { changeBusinessAccountContext } from '@/nimi/account-binding'
 import { ref, computed } from 'vue'
 import type { UserInfo, TenantInfo, KnowledgeBaseInfo } from '@/api/auth'
 import { userInfoFromApi } from '@/api/auth'
@@ -193,6 +194,7 @@ export const useAuthStore = defineStore('auth', () => {
   // 操作方法
   const setUser = (userData: UserInfo) => {
     const previousId = user.value?.id
+    if (previousId && previousId !== userData.id) changeBusinessAccountContext()
     user.value = userData
     // 保存到localStorage
     localStorage.setItem('weknora_user', JSON.stringify(userData))
@@ -453,6 +455,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   const logout = () => {
+    if (user.value?.id) changeBusinessAccountContext()
     invalidateAuthRefresh()
     // 清空状态
     user.value = null

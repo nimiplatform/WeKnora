@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, onUnmounted, computed, watch, nextTick, h, type PropType } from "vue";
 import { storeToRefs } from 'pinia';
+import { usesWebWorkspace, workspaceOnline } from '@/nimi/business-fetch';
 import { useRoute, useRouter } from 'vue-router';
 import { onBeforeRouteUpdate } from 'vue-router';
 import { MessagePlugin } from "tdesign-vue-next";
@@ -983,6 +984,7 @@ const agentScopeKey = (scope?: { agentId: string; sourceTenantId: string | numbe
 let mcpServicesRequestKey = '';
 
 const loadMCPServices = async () => {
+  if (usesWebWorkspace()) return;
   const scope = currentAgentScope.value;
   const requestKey = agentScopeKey(scope);
   mcpServicesRequestKey = requestKey;
@@ -1041,6 +1043,7 @@ const toggleBrowserSource = () => {
 };
 
 const loadWebSearchConfig = async (force = false) => {
+  if (usesWebWorkspace()) return;
   try {
     await chatResources.ensureWebSearchProviders(force);
 
@@ -2158,7 +2161,7 @@ onMounted(() => {
   window.addEventListener('blur', onVoiceWindowBlur);
   document.addEventListener('visibilitychange', onVoiceVisibilityChange);
 
-  browserConnection.watchStatus();
+  if (!usesWebWorkspace()) browserConnection.watchStatus();
 
   // 并行拉取；若 platform 已预取且缓存未过期则直接复用
   initChatModelSelection();
@@ -2292,7 +2295,7 @@ const createSession = async (
   delivery: 'inject' | 'after' = 'after',
   options: SendMessageOptions = {},
 ) => {
-  if (props.composerLocked) {
+  if (props.composerLocked || !workspaceOnline.value) {
     return;
   }
   if (!val.trim()) {
@@ -3340,7 +3343,7 @@ defineExpose({
           </t-tooltip>
           <t-tooltip v-else :content="`${isReplying && canSteer ? $t('input.steerAfter') : $t('input.send')} · Enter`">
             <button type="button" @click="createSession(query)" class="control-btn send-btn" data-guide="chat-send"
-              :disabled="!query.trim() || composerLocked" :class="{ 'disabled': !query.trim() || composerLocked }"
+              :disabled="!query.trim() || composerLocked || !workspaceOnline" :class="{ 'disabled': !query.trim() || composerLocked || !workspaceOnline }"
               :aria-label="isReplying && canSteer ? $t('input.steerAfter') : $t('input.send')">
               <t-icon name="arrow-up" />
             </button>

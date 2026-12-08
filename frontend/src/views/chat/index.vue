@@ -303,6 +303,7 @@ import { createBackgroundWorkPoller, mergeBackgroundWork } from '@/utils/backgro
 import { providePromptDock } from '@/composables/usePromptDock';
 import { collectSessionArtifacts, markSessionArtifactDeleted } from '@/utils/sessionArtifacts';
 import { isCollectingSkillArtifacts } from '@/utils/skillArtifacts';
+import { usesWebWorkspace } from '@/nimi/business-fetch';
 const inheritedChildTabs = inject(childAgentTabsKey, null);
 const childTabs = inheritedChildTabs || createChildAgentTabs();
 provide(childAgentTabsKey, childTabs);
@@ -502,7 +503,7 @@ watch(backgroundWorkStamp, (stamp, previous) => {
 });
 
 function forkAffordanceOf(messageId) {
-    if (isAutomationSession.value || !messageId) return { canFork: false }
+    if (isAutomationSession.value || usesWebWorkspace() || !messageId) return { canFork: false }
     return resolveForkAffordance(messagesList, messageId)
 }
 
