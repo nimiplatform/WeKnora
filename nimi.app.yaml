@@ -396,7 +396,7 @@ storage_policy:
       expected_size_band: Varies with imported documents and attachments
 build:
   output_dir: dist-web
-  build_command: pnpm run build:web:release
+  build_command: pnpm run build:web
   test_command: pnpm run test:app
   targets:
     windows-x86_64:

@@ -9,7 +9,6 @@ const props = defineProps<{
   prepareWorkspace?: () => Promise<void>
 }>()
 
-const nativeWindows = props.carrier === 'desktop' && navigator.platform.startsWith('Win')
 const shellRef = shallowRef<NimiShellElement | null>(null)
 const snapshot = shallowRef<NimiAppSessionSnapshot | null>(null)
 const zh = navigator.language.toLowerCase().startsWith('zh')
@@ -122,7 +121,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="carrier">
-    <header class="topbar" :class="{ 'native-controls': nativeWindows }">
+    <header class="topbar">
       <div class="brand">
         <img :src="icon" alt="" width="27" height="27" />
         <strong>WeKnora</strong>
@@ -157,9 +156,6 @@ onBeforeUnmount(() => {
 :global(body) {
   margin: 0;
   overflow-x: clip;
-}
-.topbar.native-controls {
-  padding-right: 145px;
 }
 .carrier {
   --ink: var(--td-text-color-primary, #202e2a);
