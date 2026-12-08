@@ -4,7 +4,16 @@ import {
   createNimiLocalAppRuntimeScenarioJobClient,
   type NimiLocalAppTextTurnInput,
 } from '@nimiplatform/sdk/app'
-import { observeRuntimeSpeechTranscribe } from '@nimiplatform/kit/features/generation/runtime'
+import { extractNimiRuntimeSpeechTranscriptionOutput } from '@nimiplatform/sdk/features/generation'
+import { observeNimiRuntimeScenarioJob } from '@nimiplatform/sdk/runtime'
+import { ScenarioType } from '@nimiplatform/sdk/runtime/generated'
+
+const AI_SLOT_BY_CAPABILITY = {
+  'text.generate': 'main',
+  'text.embed': 'embed',
+  'text.rerank': 'rerank',
+  'audio.transcribe': 'transcribe',
+} as const
 
 type Services = NimiElectronAppBusinessServices
 type TextMessage = NimiLocalAppTextTurnInput['messages'][number]
@@ -166,10 +175,27 @@ export class KnowledgeAI {
     const data = object(payload)
     const ai = this.services.ai
     if (operation === 'knowledge.config' || operation === 'knowledge.retrievalBinding') {
-      const config = await this.services.aiConfig.get()
+      const rootConfig = await this.services.aiConfig.get()
       signal.throwIfAborted()
+      const byCapability = new Map<string, (typeof rootConfig.effectiveSelections)[number]>()
+      for (const selection of rootConfig.effectiveSelections ?? []) {
+        byCapability.set(selection.capabilityContract, selection)
+      }
+      for (const [capability, slotId] of Object.entries(AI_SLOT_BY_CAPABILITY)) {
+        if (byCapability.get(capability)?.state === 'ready') continue
+        try {
+          const slotConfig = await this.services.aiConfig.get({ slotId })
+          signal.throwIfAborted()
+          const match = slotConfig.effectiveSelections?.find((s) => s.capabilityContract === capability)
+          if (match && (!byCapability.has(capability) || match.state === 'ready')) {
+            byCapability.set(capability, match)
+          }
+        } catch {
+          // Slot record may not exist yet; keep root snapshot status.
+        }
+      }
       const slots = Object.fromEntries(
-        config.effectiveSelections.map((selection) => {
+        [...byCapability.values()].map((selection) => {
           const item = selection.resource
           const features =
             item?.oneofKind === 'cloud'
@@ -206,7 +232,7 @@ export class KnowledgeAI {
         : { inputs: (data.texts as unknown[]).map(string) }
       const result = await ai.scenario.execute(
         { type: 'text-embed', ...inputs, purpose, ...dims },
-        { signal },
+        { signal, selection: { slotId: AI_SLOT_BY_CAPABILITY['text.embed'] } },
       )
       signal.throwIfAborted()
       if (result.output.type !== 'text-embed') throw new Error('Nimi returned an unexpected vector result')
@@ -228,7 +254,7 @@ export class KnowledgeAI {
         : { documents: (data.documents as unknown[]).map(string) }
       const result = await ai.scenario.execute(
         { type: 'text-rerank', query: string(data.query), ...candidates },
-        { signal },
+        { signal, selection: { slotId: AI_SLOT_BY_CAPABILITY['text.rerank'] } },
       )
       signal.throwIfAborted()
       if (result.output.type !== 'text-rerank') throw new Error('Nimi returned an unexpected rank result')
@@ -238,54 +264,56 @@ export class KnowledgeAI {
       const bytes = Buffer.from(string(data.audio), 'base64')
       let mime = string(data.mimeType)
       if (['audio/x-wav', 'audio/wave', 'audio/vnd.wave'].includes(mime)) mime = 'audio/wav'
-      let audio: Uint8Array = bytes
+      if (mime !== 'audio/wav' && mime !== 'audio/mpeg' && mime !== 'audio/flac') {
+        throw new Error(`Unsupported audio format for Nimi transcription: ${mime}`)
+      }
       // Preserve the uploaded original. Speech models receive a mono PCM copy
       // for supported audio types, prepared by the public Runtime artifact API.
-      if (mime === 'audio/wav' || mime === 'audio/mpeg' || mime === 'audio/flac') {
-        let prepared = await ai.artifacts.upload({
-          bytes,
-          mimeType: mime,
-          audioPreparation: { profile: 'canonical-pcm-v1' },
+      let prepared = await ai.artifacts.upload({
+        bytes,
+        mimeType: mime,
+        audioPreparation: { profile: 'canonical-pcm-v1' },
+      })
+      signal.throwIfAborted()
+      if (!prepared.audioInfo) throw new Error('Missing audio information after preparation')
+      if (prepared.audioInfo.sampleRateHz !== 24000 || prepared.audioInfo.channels !== 1) {
+        prepared = await ai.artifacts.upload({
+          source: { kind: 'artifact', artifactId: prepared.artifactId },
+          mimeType: 'audio/wav',
+          audioPreparation: {
+            profile: 'canonical-pcm-v1',
+            targetSampleRateHz: 24000,
+            ...(prepared.audioInfo.channels === 2 ? { channelMode: 'STEREO_TO_MONO' as const } : {}),
+          },
         })
-        signal.throwIfAborted()
-        if (!prepared.audioInfo) throw new Error('Missing audio information after preparation')
-        if (prepared.audioInfo.sampleRateHz !== 24000 || prepared.audioInfo.channels !== 1) {
-          prepared = await ai.artifacts.upload({
-            source: { kind: 'artifact', artifactId: prepared.artifactId },
-            mimeType: 'audio/wav',
-            audioPreparation: {
-              profile: 'canonical-pcm-v1',
-              targetSampleRateHz: 24000,
-              ...(prepared.audioInfo.channels === 2 ? { channelMode: 'STEREO_TO_MONO' as const } : {}),
-            },
-          })
-        }
-        signal.throwIfAborted()
-        audio = (await ai.artifacts.read(prepared.artifactId)).bytes
-        mime = 'audio/wav'
       }
       signal.throwIfAborted()
-      const job = await ai.scenarioJobs.submit({
-        type: 'speech-transcribe',
-        mimeType: mime,
-        language: string(data.language),
-        prompt: '',
-        responseFormat: '',
-        audioSource: { type: 'bytes', bytes: audio },
-      })
-      const out = await observeRuntimeSpeechTranscribe({
-        runtime: { ai: createNimiLocalAppRuntimeScenarioJobClient(ai) },
+      const job = await ai.scenarioJobs.submit(
+        {
+          type: 'speech-transcribe',
+          mimeType: 'audio/wav',
+          language: string(data.language),
+          prompt: '',
+          responseFormat: '',
+          inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: prepared.artifactId } }],
+        },
+        { selection: { slotId: AI_SLOT_BY_CAPABILITY['audio.transcribe'] } },
+      )
+      const result = await observeNimiRuntimeScenarioJob({
+        ai: createNimiLocalAppRuntimeScenarioJobClient(ai, {
+          slotId: AI_SLOT_BY_CAPABILITY['audio.transcribe'],
+        }),
         jobId: job.job.jobId,
+        scenarioType: ScenarioType.SPEECH_TRANSCRIBE,
         signal,
         cancelSignal: signal,
         abortReason: 'WeKnora transcription canceled',
       })
-      if (!out.ok) throw out.error
       signal.throwIfAborted()
-      const transcript = out.output.transcription
+      const out = extractNimiRuntimeSpeechTranscriptionOutput(result.output)
       return {
-        text: out.output.text,
-        segments: transcript?.words?.map((w) => ({
+        text: out.text,
+        segments: out.transcription?.words?.map((w) => ({
           text: w.text,
           start: w.startSeconds,
           end: w.endSeconds,
@@ -318,7 +346,7 @@ export class KnowledgeAI {
       const output = textOutput(
         await ai.scenario.execute(
           { type: 'text-generate', messages: [{ role: 'user', text: '', parts }], ...reasoning },
-          { signal },
+          { signal, selection: { slotId: AI_SLOT_BY_CAPABILITY['text.generate'] } },
         ),
       )
       if (output.finishReason === 'length') throw new Error('Image transcription was truncated')
@@ -381,8 +409,17 @@ export class KnowledgeAI {
     }
     const output =
       operation === 'knowledge.streamAnswer'
-        ? await this.stream(spec, signal, emit)
-        : textOutput(await ai.scenario.execute({ type: 'text-generate', ...spec }, { signal }))
+        ? await this.stream(
+            { ...spec, selection: { slotId: AI_SLOT_BY_CAPABILITY['text.generate'] } },
+            signal,
+            emit,
+          )
+        : textOutput(
+            await ai.scenario.execute(
+              { type: 'text-generate', ...spec },
+              { signal, selection: { slotId: AI_SLOT_BY_CAPABILITY['text.generate'] } },
+            ),
+          )
     signal.throwIfAborted()
     return {
       content: output.items.flatMap((i) => (i.type === 'text' ? [i.text] : [])).join(''),

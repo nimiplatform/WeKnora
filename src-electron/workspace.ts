@@ -14,6 +14,7 @@ export class Workspace {
   readonly controller = new AbortController()
   origin = ''
   private disposeProcess?: () => void
+  private processExitPromises: Promise<void>[] = []
   constructor(private services: NimiElectronAppBusinessServices) {}
 
   async open(profile: string, resources: string, developmentRoot?: string) {
@@ -79,8 +80,9 @@ export class Workspace {
         process.platform === 'darwin'
           ? execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim()
           : tmpdir()
-      const socketDir = await mkdtemp(path.join(systemTemp, 'wkn-'))
-      const socketPath = path.join(socketDir, 'parser.sock')
+      // The supervised Windows profile can exceed AF_UNIX's 108-byte address limit.
+      const socketDir = process.platform === 'win32' ? undefined : await mkdtemp(path.join(systemTemp, 'wkn-'))
+      const socketPath = socketDir && path.join(socketDir, 'parser.sock')
       const python = path.join(
         developmentRoot,
         '.nimi',
@@ -97,7 +99,13 @@ export class Workspace {
         PYTHONUTF8: '1',
         PYTHONIOENCODING: 'utf-8',
         PYTHONDONTWRITEBYTECODE: '1',
-        WEKNORA_PARSER_SOCKET: socketPath,
+      }
+      if (socketPath) parserEnv.WEKNORA_PARSER_SOCKET = socketPath
+      else {
+        env.GRPC_AUTH_TOKEN = randomBytes(32).toString('hex')
+        env.WEKNORA_PARSER_LOOPBACK = '1'
+        parserEnv.GRPC_AUTH_TOKEN = env.GRPC_AUTH_TOKEN
+        parserEnv.WEKNORA_PARSER_LOOPBACK = '1'
       }
       for (const key of ['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR'])
         if (env[key]) parserEnv[key] = env[key]
@@ -107,6 +115,12 @@ export class Workspace {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       })
+      this.processExitPromises.push(
+        new Promise<void>((resolve) => {
+          parser.once('close', () => resolve())
+          parser.once('error', () => resolve())
+        }),
+      )
       const lines = createInterface({ input: parser.stdout.setEncoding('utf8'), crlfDelay: Infinity })
       let parserReason = ''
       parser.stderr.setEncoding('utf8')
@@ -127,27 +141,36 @@ export class Workspace {
       }
       signal.addEventListener('abort', stop, { once: true })
       parser.once('close', () => {
-        void rm(socketDir, { recursive: true, force: true }).catch(() => {})
+        if (socketDir) void rm(socketDir, { recursive: true, force: true }).catch(() => {})
         if (!signal.aborted) this.stop()
       })
-      await new Promise<void>((resolve, reject) => {
+      env.DOCREADER_ADDR = await new Promise<string>((resolve, reject) => {
         parser.once('error', reject)
         parser.once('exit', (code) =>
           reject(new Error(parserReason || 'Document reader exited (' + code + ')')),
         )
         lines.on('line', (line) => {
-          if (line === 'WEKNORA_DOCREADER_READY') resolve()
+          if (socketPath && line === 'WEKNORA_DOCREADER_READY') resolve('unix:' + socketPath.split(path.sep).join('/'))
+          if (!socketPath) {
+            const match = /^WEKNORA_DOCREADER_READY (\d{1,5})$/.exec(line)
+            if (match && Number(match[1]) > 0 && Number(match[1]) <= 65535) resolve('127.0.0.1:' + match[1])
+          }
         })
         if (signal.aborted) stop()
       })
       signal.throwIfAborted()
-      env.DOCREADER_ADDR = 'unix://' + socketPath
     }
     const ai = new KnowledgeAI(this.services, registry)
     const worker = spawn(
       path.join(resources, process.platform === 'win32' ? 'weknora-service.exe' : 'weknora-service'),
       [],
       { cwd: resources, env, stdio: 'pipe', windowsHide: true },
+    )
+    this.processExitPromises.push(
+      new Promise<void>((resolve) => {
+        worker.once('close', () => resolve())
+        worker.once('error', () => resolve())
+      }),
     )
     const calls = new Map<number, AbortController>()
     const lines = createInterface({ input: worker.stdout.setEncoding('utf8'), crlfDelay: Infinity })
@@ -230,5 +253,23 @@ export class Workspace {
     this.controller.abort()
     this.disposeProcess?.()
     this.origin = ''
+  }
+
+  async close(timeoutMs = 2000): Promise<void> {
+    this.stop()
+    if (this.processExitPromises.length === 0) return
+    const allExited = Promise.allSettled(this.processExitPromises).then(() => undefined)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        allExited,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs)
+          timer.unref?.()
+        }),
+      ])
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
   }
 }

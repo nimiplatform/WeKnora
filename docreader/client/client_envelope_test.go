@@ -3,6 +3,8 @@ package client
 import (
 	"context"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,13 +42,24 @@ func TestClientFileEnvelope(t *testing.T) {
 	t.Setenv("MAX_FILE_SIZE_MB", "1")
 	const limit = 1 << 20
 	for _, tt := range []struct {
-		name          string
+		name, network string
 		input, output int
 	}{
-		{"file at cap", limit, 0}, {"reply at cap", 16, limit},
+		{"file at cap", "tcp", limit, 0}, {"reply at cap", "tcp", 16, limit},
+		{"desktop reader socket", "unix", 16, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			address := "127.0.0.1:0"
+			if tt.network == "unix" {
+				// A short directory name leaves room in sockaddr_un on macOS.
+				dir, err := os.MkdirTemp("", "wkn-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Remove(dir) })
+				address = filepath.Join(dir, "p.sock")
+			}
+			listener, err := net.Listen(tt.network, address)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +67,11 @@ func TestClientFileEnvelope(t *testing.T) {
 			pb.RegisterDocReaderServer(server, clientEnvelopeServer{replyBytes: tt.output})
 			go func() { _ = server.Serve(listener) }()
 			t.Cleanup(func() { server.Stop(); _ = listener.Close() })
-			client, err := NewClientWithAuth(listener.Addr().String(), &AuthConfig{})
+			target := listener.Addr().String()
+			if tt.network == "unix" {
+				target = "unix:" + filepath.ToSlash(address)
+			}
+			client, err := NewClientWithAuth(target, &AuthConfig{})
 			if err != nil {
 				t.Fatal(err)
 			}

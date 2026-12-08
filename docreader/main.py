@@ -7,6 +7,7 @@ import traceback
 import threading
 import uuid
 from concurrent import futures
+from pathlib import Path
 from typing import Optional
 
 import grpc
@@ -417,19 +418,26 @@ def main():
         sys.exit(1)
 
     socket_path = os.environ.get("WEKNORA_PARSER_SOCKET")
-    address = f"unix://{socket_path}" if socket_path else f"[::]:{CONFIG.grpc_port}"
-    if tls_credentials:
-        server.add_secure_port(address, tls_credentials)
+    desktop_loopback = os.environ.get("WEKNORA_PARSER_LOOPBACK") == "1"
+    if desktop_loopback:
+        if not os.environ.get("GRPC_AUTH_TOKEN"):
+            raise RuntimeError("Desktop document reader requires an authentication token")
+        address = "127.0.0.1:0"
+        port = server.add_secure_port(address, grpc.local_server_credentials())
     else:
-        server.add_insecure_port(address)
+        address = f"unix:{Path(socket_path).as_posix()}" if socket_path else f"[::]:{CONFIG.grpc_port}"
+        if tls_credentials:
+            server.add_secure_port(address, tls_credentials)
+        else:
+            server.add_insecure_port(address)
     server.start()
-    if socket_path:
+    if socket_path or desktop_loopback:
         def stop_when_parent_closes():
             sys.stdin.buffer.read()
             server.stop(3)
 
         threading.Thread(target=stop_when_parent_closes, daemon=True).start()
-        print("WEKNORA_DOCREADER_READY", flush=True)
+        print(f"WEKNORA_DOCREADER_READY {port}" if desktop_loopback else "WEKNORA_DOCREADER_READY", flush=True)
     logger.info("Server started at %s", address)
     logger.info("Server is ready to accept connections")
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,14 @@ func NewClient(addr string) (*Client, error) {
 	return NewClientWithAuth(addr, authConfig)
 }
 
+// DialTarget accepts absolute local socket paths and resolves service hosts through DNS.
+func DialTarget(addr string) string {
+	if socket, ok := strings.CutPrefix(addr, "unix:"); ok && filepath.IsAbs(filepath.FromSlash(socket)) {
+		return addr
+	}
+	return "dns:///" + addr
+}
+
 func NewClientWithAuth(addr string, authConfig *AuthConfig) (*Client, error) {
 	Logger.Printf("INFO: Creating new DocReader client connecting to %s", addr)
 
@@ -64,11 +73,7 @@ func NewClientWithAuth(addr string, authConfig *AuthConfig) (*Client, error) {
 	}
 
 	startTime := time.Now()
-	target := addr
-	if !strings.HasPrefix(addr, "unix:///") {
-		target = "dns:///" + addr
-	}
-	conn, err := grpc.Dial(target, opts...)
+	conn, err := grpc.Dial(DialTarget(addr), opts...)
 	if err != nil {
 		Logger.Printf("ERROR: Failed to connect to DocReader service: %v", err)
 		return nil, err

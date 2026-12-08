@@ -36,6 +36,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	docclient "github.com/Tencent/WeKnora/docreader/client"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/container"
@@ -60,6 +61,7 @@ func main() {
 			os.Exit(1)
 		}
 		gin.DefaultWriter, gin.DefaultErrorWriter = os.Stderr, os.Stderr
+		docclient.Logger.SetOutput(os.Stderr)
 	}
 	// Load dotenv configuration before any container provider reads it.
 	// Explicit ENV_FILE is honored on every build; automatic .env.lite

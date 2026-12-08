@@ -14,14 +14,16 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/credentials/local"
 )
 
 // AuthConfig holds the docreader gRPC client TLS / token configuration.
 type AuthConfig struct {
-	TLSEnabled bool
-	CertFile   string
-	KeyFile    string
-	CAFile     string
+	DesktopLoopback bool
+	TLSEnabled      bool
+	CertFile        string
+	KeyFile         string
+	CAFile          string
 	// ServerName overrides the SNI / certificate-host check on the client.
 	// When empty, the address passed to Dial is used by Go's TLS stack.
 	ServerName string
@@ -34,12 +36,13 @@ type AuthConfig struct {
 // them to a gRPC connection.
 func LoadAuthConfigFromEnv() *AuthConfig {
 	return &AuthConfig{
-		TLSEnabled: os.Getenv("GRPC_TLS_ENABLED") == "true",
-		CertFile:   os.Getenv("GRPC_TLS_CERT"),
-		KeyFile:    os.Getenv("GRPC_TLS_KEY"),
-		CAFile:     os.Getenv("GRPC_TLS_CA"),
-		ServerName: os.Getenv("GRPC_TLS_SERVER_NAME"),
-		AuthToken:  os.Getenv("GRPC_AUTH_TOKEN"),
+		DesktopLoopback: os.Getenv("WEKNORA_PARSER_LOOPBACK") == "1",
+		TLSEnabled:      os.Getenv("GRPC_TLS_ENABLED") == "true",
+		CertFile:        os.Getenv("GRPC_TLS_CERT"),
+		KeyFile:         os.Getenv("GRPC_TLS_KEY"),
+		CAFile:          os.Getenv("GRPC_TLS_CA"),
+		ServerName:      os.Getenv("GRPC_TLS_SERVER_NAME"),
+		AuthToken:       os.Getenv("GRPC_AUTH_TOKEN"),
 	}
 }
 
@@ -55,7 +58,12 @@ func (c *AuthConfig) BuildDialOptions(maxMsgSize int) ([]grpc.DialOption, error)
 		),
 	}
 
-	if c.TLSEnabled {
+	if c.DesktopLoopback {
+		if c.AuthToken == "" {
+			return nil, fmt.Errorf("desktop document reader requires an authentication token")
+		}
+		opts = append(opts, grpc.WithTransportCredentials(local.NewCredentials()))
+	} else if c.TLSEnabled {
 		creds, err := c.buildTLSCredentials()
 		if err != nil {
 			return nil, fmt.Errorf("failed to build TLS credentials: %w", err)
