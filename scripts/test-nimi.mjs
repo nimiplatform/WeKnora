@@ -4,7 +4,7 @@ const checks = [
   ['go', ['test', '-race', '-tags', 'nimi', './internal/nimihost']],
   ['go', ['test', '-tags', 'sqlite_fts5', './internal/models/...', './cmd/server']],
   ['pnpm', ['exec', 'tsc', '-p', 'tsconfig.electron.json']],
-  [process.execPath, ['--test', 'tests/nimi/knowledge-ai.test.mjs']],
+  [process.execPath, ['--test', 'tests/nimi/knowledge-ai.test.mjs', 'tests/nimi/tunnel-bridge.test.mjs']],
   ['pnpm', ['--filter', 'knowledage-base', 'test']],
 ]
 for (const [command, args] of checks) {
