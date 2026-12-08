@@ -1,8 +1,0 @@
-app_id: io.github.nimiplatform.weknora
-display_name: WeKnora
-version: 0.9.1
-npm_package_name: weknora-nimi
-cargo_package_name: weknora-nimi-shell
-native_bundle_identifier: ai.nimi.apps.io.github.nimiplatform.weknora
-package_author: Tencent and WeKnora contributors
-identity_role: scaffold-generated-authoring-input

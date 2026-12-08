@@ -1,17 +1,19 @@
 # WeKnora
 
-Import documents into a knowledge base, ask questions with citations, and organize related topics into a wiki. The image gallery can find visually similar material from an uploaded picture. Audio transcription adds spoken words to the searchable text.
+Turn a collection of documents into a library you can question. Quick Answer retrieves relevant passages and links its answer to the source. Open a citation to check the highlighted passage alongside the conversation.
 
-## First use on your PC
+## Start with a document
 
-1. Open **Model settings** and choose models for the tasks you need. Text generation writes answers and summaries. Semantic search indexes documents. Image indexing requires a generation model and an embedding model that both accept images. Reranking and transcription have separate selections.
-2. Create a document knowledge base and upload a file. Choose **Wiki** when creating or configuring the knowledge base if you want automatically linked pages. Enable image vectors or audio transcription before importing those formats.
-3. Wait for parsing to finish. Use Quick Answer to ask about the source, then select a citation to open the original passage. In the gallery, select **Find similar images** to search with a picture. Enter optional text to ask the configured reranker to score matches.
+1. Open **Model settings**. Apply the models selected on your PC, or choose a cloud connection and a model for each task. Answers use text generation and semantic indexing uses embeddings.
+2. Create a document knowledge base. Upload a file or use the Markdown editor to publish a note. When indexing finishes, open a new chat and use **@** to select the library or a specific document.
+3. Ask a question. Open a citation to compare the answer with its original passage.
 
-Local models process content on the PC. A cloud route sends the selected prompts, document excerpts, images or audio to its configured service. Original files, extracted text, chat history and search indexes live in the supervised WeKnora workspace on this PC. Reopening the same development registration restores that workspace. An installation has its own profile. Keep the embedding model that created an index selected when using that index.
+On the Web, keep WeKnora running on the connected PC. Sign in with Nimi, allow the browser to use the intended workspace in Nimi Home, and sign in to that workspace with your WeKnora account. A temporary connection loss keeps your unsent question on screen. Sending resumes when the PC reconnects.
 
-The Nimi knowledge agent can use document and wiki tools. The model adapter exposes the knowledge tools listed by this edition. Shell commands, browser control and arbitrary MCP tools are unavailable to its knowledge agent. Optional parsers and model-specific media constraints can affect supported files. The document trace shows which steps produced a result. Browser and installed use have separate acceptance.
+## Documents, models and privacy
 
-WeKnora is developed by Tencent and its contributors under the MIT license, with separate third-party notices.
+Original files, indexes and saved conversations stay in the corresponding WeKnora workspace on your PC. A local model runs there. A cloud model receives the prompts, excerpts and media needed for its task. Returning to the same workspace restores its library and conversations.
 
-[Upstream documentation](https://github.com/Tencent/WeKnora) · [Support](https://github.com/nimiplatform/WeKnora/issues)
+Wiki can turn related material into linked pages. Image search, document reranking and audio transcription each need compatible models and the corresponding library settings. Use the same embedding model when querying an existing index. The document trace shows which parsing and indexing steps finished.
+
+WeKnora is developed by Tencent and its contributors. [Documentation](https://weknora.weixin.qq.com/docs/) · [Support](https://github.com/nimiplatform/WeKnora/issues)

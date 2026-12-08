@@ -1,19 +1,380 @@
+schema_version: 2
 manifest_role: submitted-input
 profile: standalone
 app_id: io.github.nimiplatform.weknora
 public_slug: weknora
-display_name: WeKnora
-version: 0.9.1
+carriers:
+  - native
+  - web
+surface_tone: auto
+access_mode: auth-required
+locales:
+  en:
+    display_name: WeKnora
+    summary: Bring your documents into a personal knowledge base and get answers you can check against the original passages.
+  zh:
+    display_name: WeKnora
+    summary: 将文档整理成个人知识库，针对选定的资料提问，随时核对答案引用的原始段落。
 app_access:
   - runtime.consume
-  - integration.provide
-  - integration.consume
-capability_contract_refs:
-  - text.generate
-  - text.embed
-  - text.rerank
-  - audio.transcribe
-required_standardized_feature_refs: []
+  - remote.tunnel
+remote_access:
+  mode: pc-app-tunnel
+  routes:
+    - path: /api/knowledge/auth/config
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/auth/login
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/auth/logout
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/auth/me
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/auth/me/preferences
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/auth/oidc/config
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/auth/refresh
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/auth/validate
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/agents
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/models
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/notifications
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/storage-backends
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/vector-stores
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/image-attrs/schema
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/image-pipelines
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/user/favorites
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/user/favorites/:type/:id
+      methods: [DELETE]
+      kind: http
+    - path: /api/knowledge/knowledge-bases
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id
+      methods: [GET, PUT, PATCH, DELETE]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/activity
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/duplicate
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/files
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/gallery-config
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/graph-search
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/hybrid-search
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/images
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/move-targets
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/pin
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/profile/generate
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/rebuild-index
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/knowledge
+      methods: [GET, DELETE]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/knowledge/batch-download
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/knowledge/file
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/knowledge/folders
+      methods: [GET, PUT]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/knowledge/manual
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/knowledge/url
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/tags
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/tags/:tag_id
+      methods: [PUT, DELETE]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/entries
+      methods: [GET, POST, PATCH, DELETE]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/entries/export
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/entries/fields
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/entries/tags
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/entries/:entry_id
+      methods: [GET, PUT]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/entries/:entry_id/similar-questions
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/entry
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/import/last-result/display
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledge-bases/:id/faq/search
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/faq/import/progress/:task_id
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge-search
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge/batch
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge/batch-delete
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge/batch-reparse
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge/folder
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge/move
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge/move/progress/:task_id
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge/search
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge/tags
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledge/manual/:id
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledge/image/:id/:chunk_id
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledge/:id
+      methods: [GET, PUT, DELETE]
+      kind: http
+    - path: /api/knowledge/knowledge/:id/cancel-parse
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge/:id/download
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge/:id/preview
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge/:id/reparse
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledge/:id/spans
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/chunks/by-id/:id
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/chunks/by-id/:id/questions
+      methods: [PUT, DELETE]
+      kind: http
+    - path: /api/knowledge/chunks/by-id/:id/questions/regenerate
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/chunks/:knowledge_id
+      methods: [GET, DELETE]
+      kind: http
+    - path: /api/knowledge/chunks/:knowledge_id/:id
+      methods: [PUT, DELETE]
+      kind: http
+    - path: /api/knowledge/chunks/:knowledge_id/:id/revert
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/chunks/:knowledge_id/:id/revisions
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/auto-fix
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/folders
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/folders/:folder_id
+      methods: [PUT, DELETE]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/graph
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/index
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/issues
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/issues/:issue_id/status
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/lint
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/move-page
+      methods: [PUT]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/pages
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/pages/:slug
+      methods: [GET, PUT, DELETE]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/rebuild-links
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/revert
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/revisions/:slug
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/search
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledgebase/:kb_id/wiki/stats
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/knowledge-chat/:session_id
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/sessions
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/sessions/batch
+      methods: [DELETE]
+      kind: http
+    - path: /api/knowledge/sessions/transcriptions
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/sessions/continue-stream/:session_id
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id
+      methods: [GET, PUT, DELETE]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/messages
+      methods: [DELETE]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/pin
+      methods: [POST, DELETE]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/artifacts
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/generate_title
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/rewind
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/stop
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/suggestion-events
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/messages/:message_id/artifacts
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/messages/:message_id/artifacts/:index
+      methods: [DELETE]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/messages/:message_id/artifacts/:index/download
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/messages/:message_id/files
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/sessions/:session_id/messages/:message_id/suggestions
+      methods: [GET, POST]
+      kind: http
+    - path: /api/knowledge/messages/chat-history-index/clear
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/messages/chat-history-stats
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/messages/search
+      methods: [POST]
+      kind: http
+    - path: /api/knowledge/messages/:session_id/load
+      methods: [GET]
+      kind: http
+    - path: /api/knowledge/messages/:session_id/:id
+      methods: [DELETE]
+      kind: http
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Answers & Vision
+    description: Primary knowledge chat, citation reasoning, and document image understanding model.
+    required: true
+  - slot_id: embed
+    capability_contract: text.embed
+    label: Semantic Search
+    description: Embedding model for indexing and searching knowledge base documents.
+    required: true
+  - slot_id: rerank
+    capability_contract: text.rerank
+    label: Document Reranker
+    description: Optional reranker for scoring retrieved passages and images.
+    required: false
+  - slot_id: transcribe
+    capability_contract: audio.transcribe
+    label: Audio Transcription
+    description: Optional speech-to-text model for transcribing uploaded audio files.
+    required: false
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:1519
@@ -33,13 +394,83 @@ storage_policy:
     - path_pattern: '<Nimi App host profile>/weknora/'
       purpose: WeKnora knowledge bases, SQLite search indexes, original documents and business account settings
       expected_size_band: Varies with imported documents and attachments
+build:
+  output_dir: dist-web
+  build_command: pnpm run build:web:release
+  test_command: pnpm run test:app
+  targets:
+    windows-x86_64:
+      payload_path: dist-electron-package/weknora-shell-win32-x64
+      runtime_entry: payload/weknora-shell.exe
+      build_command: pnpm run build:electron:production
+    macos-aarch64:
+      payload_path: dist-electron-package/weknora-shell-darwin-arm64
+      runtime_entry: payload/weknora-shell.app/Contents/MacOS/weknora-shell
+      build_command: pnpm run build:electron:production
 metadata:
   author: Tencent and WeKnora contributors
-  summary: Search documents, follow citations, and maintain a knowledge-base wiki.
   icon: assets/app-icon.png
   homepage_url: https://github.com/nimiplatform/WeKnora
   support_url: https://github.com/nimiplatform/WeKnora/issues
   release_notes: CHANGELOG.md
+  storefront:
+    schema_version: 2
+    default_locale: en
+    primary_genre: research-learning
+    secondary_genres: []
+    tag_ids: [research, notes, local-first]
+    brand:
+      accent_color: '#256347'
+      surface_tone: dark
+    locales:
+      en:
+        tagline: Ask your library. Follow the source.
+        highlights:
+          - id: ask
+            title: Ask a focused question
+            description: Choose a collection or a single document to ground your conversation.
+            showcase_id: answer
+          - id: verify
+            title: Read the evidence
+            description: Open a citation and see the matching passage highlighted alongside the answer.
+            showcase_id: citation
+      zh:
+        tagline: 向自己的资料提问，沿着引用查阅原文
+        introduction_file: NIMI_APP.zh.md
+        highlights:
+          - id: ask
+            title: 指定资料再提问
+            description: 选择整座知识库或单份文档，让提问有明确的资料范围。
+            showcase_id: answer
+          - id: verify
+            title: 打开引用核对原文
+            description: 在答案旁查看高亮的原始段落，核实数字、细节与出处。
+            showcase_id: citation
+    media:
+      capsule_wide:
+        default: assets/storefront/library-card.webp
+        alt: { en: A pressed mint leaf clipped to an archive card., zh: 黄铜夹固定着一张附有薄荷标本的档案卡。 }
+      hero_banner:
+        default: assets/storefront/library-banner.webp
+        focal_point: { x: 0.74, y: 0.50 }
+        alt: { en: Botanical field notes and a pressed mint sprig in a forest-green portfolio., zh: 深绿档案夹中收藏着薄荷标本与植物观察卡。 }
+      showcase:
+        - id: answer
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          default: assets/storefront/answer.webp
+          title: { en: Ask your field notes, zh: 向观察手记提问 }
+          caption: { en: Quick Answer compares two observations and cites the original document., zh: 快速问答比较两次观察，回答新叶数量变化并引用记录。 }
+          alt: { en: A WeKnora conversation answers that three additional pots grew new leaves and cites the green record book., zh: WeKnora 的回答指出新增三盆，并引用了绿色记录册的原文。 }
+        - id: citation
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          default: assets/storefront/citation.webp
+          title: { en: Check the original passage, zh: 核对原始段落 }
+          caption: { en: Open the citation to see the dates and counts highlighted beside the answer., zh: 点击引用，在答案旁查看高亮的观察日期和计数。 }
+          alt: { en: The citation panel highlights the original mint observations beside the answer., zh: 来源面板在答案旁高亮显示薄荷观察记录。 }
 safety_profile:
   intended_audience: general
   content_descriptors: [unmoderated-shared-content]
