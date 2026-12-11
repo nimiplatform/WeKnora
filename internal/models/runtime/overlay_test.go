@@ -1,9 +1,9 @@
 package runtime_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/api"
@@ -95,11 +95,9 @@ func TestApplyOverlay_ModelsEntryValidation(t *testing.T) {
 const testSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>`
 
 func overlayWithIcon(icon string) string {
-	return `{"providers": {"lab": {"icon": ` + quoteJSON(icon) + `}}}`
+	encoded, _ := json.Marshal(icon)
+	return `{"providers": {"lab": {"icon": ` + string(encoded) + `}}}`
 }
-
-// quoteJSON is enough for the paths used here (no escaping needed).
-func quoteJSON(s string) string { return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"` }
 
 func TestApplyOverlay_IconAcceptsInlineAndContainedFiles(t *testing.T) {
 	registerTestVendors(t)

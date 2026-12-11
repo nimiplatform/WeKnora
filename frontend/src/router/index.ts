@@ -3,6 +3,7 @@ import { defineComponent } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
+import { useUIStore } from '@/stores/ui'
 import { useSettingsStore } from '@/stores/settings'
 import { autoSetup, userInfoFromApi } from '@/api/auth'
 import type { DeploymentCapabilityKey } from '@/config/deploymentCapabilities'
@@ -403,6 +404,13 @@ router.beforeEach(async (to, from, next) => {
       next('/platform/knowledge-bases')
       return
     }
+  }
+
+  if (typeof __NIMI_WEKNORA_CARRIER__ === 'string' && to.path === '/platform/settings' && to.query.section === 'models') {
+    useUIStore().openSettings('models', typeof to.query.tab === 'string' ? to.query.tab : undefined)
+    if (from.matched.length) next(false)
+    else next({ path: '/platform/knowledge-bases', replace: true })
+    return
   }
 
   next()

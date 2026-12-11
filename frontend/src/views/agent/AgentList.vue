@@ -1060,7 +1060,7 @@ const showAgentListEmpty = computed(() => {
 })
 
 const showAgentTenantModelsGuide = computed(
-  () => modelsReadyLoaded.value && showAgentListEmpty.value && !isReadyForAgent.value,
+  () => typeof __NIMI_WEKNORA_CARRIER__ !== 'string' && modelsReadyLoaded.value && showAgentListEmpty.value && !isReadyForAgent.value,
 )
 
 const showAgentListContextualGuide = computed(
@@ -1558,8 +1558,8 @@ const openCreateModal = () => {
 // 创建智能体
 const handleCreateAgent = () => {
   if (!isReadyForAgent.value) {
-    MessagePlugin.warning(t('contextualGuide.tenantModels.needChatModelFirst'))
-    uiStore.openSettings('models')
+    if (typeof __NIMI_WEKNORA_CARRIER__ !== 'string') MessagePlugin.warning(t('contextualGuide.tenantModels.needChatModelFirst'))
+    uiStore.openSettings('models', 'chat')
     return
   }
   markContextualGuideDone('agentList')

@@ -4,7 +4,7 @@ Turn a collection of documents into a library you can question. Quick Answer ret
 
 ## Start with a document
 
-1. Open **Model settings**. Apply the models selected on your PC, or choose a cloud connection and a model for each task. Answers use text generation and semantic indexing uses embeddings.
+1. Use the Nimi button at the edge of the window to choose a text model for answers and an embedding model for indexing. You can also change a model while editing your library settings.
 2. Create a document knowledge base. Upload a file or use the Markdown editor to publish a note. When indexing finishes, open a new chat and use **@** to select the library or a specific document.
 3. Ask a question. Open a citation to compare the answer with its original passage.
 

@@ -1,5 +1,11 @@
+import { getNimiShell } from '@nimiplatform/app-shell'
 import { defineStore } from 'pinia'
 import { clampSidebarWidth, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_COLLAPSE_THRESHOLD } from '../utils/sidebarWidth'
+
+const modelSlots = new Map([
+  ['chat', 'main'], ['llm', 'main'], ['knowledgeqa', 'main'], ['summary', 'main'], ['vllm', 'main'],
+  ['embedding', 'embed'], ['rerank', 'rerank'], ['asr', 'transcribe'],
+])
 
 export const useUIStore = defineStore('ui', {
   state: () => ({
@@ -35,6 +41,10 @@ export const useUIStore = defineStore('ui', {
 
   actions: {
     openSettings(section?: string, subSection?: string) {
+      if (typeof __NIMI_WEKNORA_CARRIER__ === 'string' && section === 'models') {
+        getNimiShell()?.openModelDrawer(subSection ? modelSlots.get(subSection) : undefined)
+        return
+      }
       this.settingsInitialSection = section || null
       this.settingsInitialSubSection = subSection || null
       this.showSettingsModal = true

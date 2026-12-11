@@ -60,15 +60,15 @@ const steps = computed<SpotlightGuideStep[]>(() => assistantOnly.value ? [assist
     placement: 'right',
     before: () => uiStore.expandSidebar(),
   },
-  {
+  ...(typeof __NIMI_WEKNORA_CARRIER__ === 'string' ? [] : [{
     key: 'models',
     target: '[data-guide="settings-add-model"], [data-guide="settings-models"]',
-    placement: 'left',
+    placement: 'left' as const,
     before: () => {
       uiStore.openSettings('models')
       settingsOpenedByGuide = true
     },
-  },
+  }]),
   { key: 'done' },
 ])
 

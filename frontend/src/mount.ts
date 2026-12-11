@@ -19,6 +19,7 @@ import { initTheme } from "@/composables/useTheme";
 import { initFont } from "@/composables/useFont";
 import { installTDesignIconOfflineGuard } from "@/utils/tdesign-icon-offline";
 import { installAutofillGuard } from "@/utils/disable-autofill";
+import { useChatResourcesStore } from "@/stores/chatResources";
 import { useAuthStore } from "@/stores/auth";
 
 // 必须在 Vue 组件挂载之前执行，避免 tdesign-icons 运行时请求 tdesign.gtimg.com
@@ -63,5 +64,14 @@ export async function mountWeKnora(target: HTMLElement | string) {
   await router.isReady();
   app.mount(target);
   installAutofillGuard();
-  return () => app.unmount();
+  const refreshModels = () => {
+    if (authStore.isLoggedIn && authStore.hasValidTenant) {
+      void useChatResourcesStore(pinia).ensureModels(true).catch((error) => console.error("Failed to refresh models", error));
+    }
+  };
+  if (typeof __NIMI_WEKNORA_CARRIER__ === "string") window.addEventListener("nimi:slot-change", refreshModels);
+  return () => {
+    window.removeEventListener("nimi:slot-change", refreshModels);
+    app.unmount();
+  };
 }

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { waitForNimiShell, type NimiAppSessionSnapshot, type NimiShellElement } from '@nimiplatform/app-shell'
-import icon from '../../../assets/app-icon.png'
 import { useWebShell } from './business-fetch'
 
 const props = defineProps<{
@@ -37,11 +36,6 @@ const shellAbort = new AbortController()
 
 function errorMessage(error: unknown) {
   return error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error)
-}
-
-function openModels(event?: Event) {
-  const detail = event instanceof CustomEvent ? (event.detail as { slotId?: string } | undefined) : undefined
-  shellRef.value?.openModelDrawer(detail?.slotId || 'main')
 }
 
 function reconnect() {
@@ -86,7 +80,6 @@ watch(
 )
 
 onMounted(() => {
-  window.addEventListener('weknora-model-settings', openModels)
   void waitForNimiShell({ signal: shellAbort.signal })
     .then((shell) => {
       if (shellAbort.signal.aborted) return
@@ -112,7 +105,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   shellAbort.abort()
-  window.removeEventListener('weknora-model-settings', openModels)
   detachWebShell?.()
   detachShell?.()
   generation++
@@ -121,16 +113,6 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="carrier">
-    <header class="topbar">
-      <div class="brand">
-        <img :src="icon" alt="" width="27" height="27" />
-        <strong>WeKnora</strong>
-      </div>
-      <div class="controls">
-        <nimi-model-pill slot-id="main"></nimi-model-pill>
-        <nimi-status-pill variant="compact" align="end"></nimi-status-pill>
-      </div>
-    </header>
     <div v-if="viewKey && !connected" class="notice" role="status">
       {{ t('Your draft stays here. Sending will resume when your PC reconnects.', '草稿会保留在此处，重新连接电脑后即可发送。') }}
       <button v-if="showRetry" type="button" @click="reconnect">{{ t('Reconnect', '重新连接') }}</button>
@@ -146,7 +128,7 @@ onBeforeUnmount(() => {
       {{
         props.carrier === 'web'
           ? t('Sign in with Nimi and connect to the PC that holds your library…', '请登录 Nimi 并连接保存知识库的电脑…')
-          : t('Waiting for Nimi local runtime…', '正在等待 Nimi 本地运行时连接…')
+          : t('Connecting to your library…', '正在连接知识库…')
       }}
     </div>
     <section v-show="viewKey" ref="product" class="product"></section>
@@ -184,32 +166,6 @@ button {
 button:disabled {
   cursor: default;
   opacity: 0.55;
-}
-.brand img {
-  display: block;
-  border-radius: 18%;
-}
-.topbar {
-  height: 48px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
-  z-index: 15;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-right: auto;
-}
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 .notice,
 .workspace-status {

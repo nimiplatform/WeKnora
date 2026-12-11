@@ -165,6 +165,23 @@ export class KnowledgeAI {
   close() {
     this.db.close()
   }
+  private async slotStatus(capability: keyof typeof AI_SLOT_BY_CAPABILITY, signal: AbortSignal) {
+    const config = await this.services.aiConfig.get({ slotId: AI_SLOT_BY_CAPABILITY[capability] })
+    signal.throwIfAborted()
+    const selection = config.effectiveSelections.find((item) => item.capabilityContract === capability)
+    if (selection?.state !== 'ready') return { ready: false, images: false }
+    const resource = selection.resource
+    const features =
+      resource?.oneofKind === 'cloud'
+        ? resource.cloud.target.supportedFeatures
+        : resource?.oneofKind === 'external'
+          ? resource.external.target.supportedFeatures
+          : resource?.oneofKind === 'local'
+            ? resource.local.configuredFeatures
+            : []
+    return { ready: true, images: features.includes('input.image') }
+  }
+
   async request(
     operation: string,
     payload: unknown,
@@ -174,51 +191,21 @@ export class KnowledgeAI {
     signal.throwIfAborted()
     const data = object(payload)
     const ai = this.services.ai
-    if (operation === 'knowledge.config' || operation === 'knowledge.retrievalBinding') {
-      const rootConfig = await this.services.aiConfig.get()
-      signal.throwIfAborted()
-      const byCapability = new Map<string, (typeof rootConfig.effectiveSelections)[number]>()
-      for (const selection of rootConfig.effectiveSelections ?? []) {
-        byCapability.set(selection.capabilityContract, selection)
-      }
-      for (const [capability, slotId] of Object.entries(AI_SLOT_BY_CAPABILITY)) {
-        if (byCapability.get(capability)?.state === 'ready') continue
-        try {
-          const slotConfig = await this.services.aiConfig.get({ slotId })
-          signal.throwIfAborted()
-          const match = slotConfig.effectiveSelections?.find((s) => s.capabilityContract === capability)
-          if (match && (!byCapability.has(capability) || match.state === 'ready')) {
-            byCapability.set(capability, match)
-          }
-        } catch {
-          // Slot record may not exist yet; keep root snapshot status.
-        }
-      }
-      const slots = Object.fromEntries(
-        [...byCapability.values()].map((selection) => {
-          const item = selection.resource
-          const features =
-            item?.oneofKind === 'cloud'
-              ? item.cloud.target.supportedFeatures
-              : item?.oneofKind === 'external'
-                ? item.external.target.supportedFeatures
-                : item?.oneofKind === 'local'
-                  ? item.local.configuredFeatures
-                  : []
-          return [
-            selection.capabilityContract,
-            { ready: selection.state === 'ready', images: features.includes('input.image') },
-          ]
-        }),
+    if (operation === 'knowledge.config') {
+      const capabilities = Object.keys(AI_SLOT_BY_CAPABILITY) as (keyof typeof AI_SLOT_BY_CAPABILITY)[]
+      return Object.fromEntries(
+        await Promise.all(capabilities.map(async (capability) => [capability, await this.slotStatus(capability, signal)])),
       )
-      if (operation === 'knowledge.config') return slots
+    }
+    if (operation === 'knowledge.retrievalBinding') {
       const slot = string(data.slot)
       if (slot !== 'text.embed' && slot !== 'text.rerank') throw new Error('Invalid retrieval capability')
+      const { images } = await this.slotStatus(slot, signal)
       const binding =
         slot === 'text.embed'
           ? this.db.prepare('SELECT width FROM spaces WHERE model=?').get(string(data.modelId))
           : undefined
-      return { images: slots[slot]?.images ?? false, width: binding?.width ?? 0 }
+      return { images, width: binding?.width ?? 0 }
     }
     if (operation === 'knowledge.embed') {
       const purpose = data.purpose

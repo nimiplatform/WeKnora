@@ -88,19 +88,12 @@
 
         <!-- WeKnora Cloud -->
         <div v-if="currentSection === 'weknoracloud'" class="section">
-          <WeKnoraCloudSettings v-if="!nimiCarrier" />
+          <WeKnoraCloudSettings />
         </div>
 
         <!-- 模型配置 -->
         <div v-if="currentSection === 'models'" class="section">
-          <div v-if="nimiCarrier" class="nimi-model-slots">
-            <nimi-model-pill slot-id="main"></nimi-model-pill>
-            <nimi-model-pill slot-id="embed"></nimi-model-pill>
-            <nimi-model-pill slot-id="rerank"></nimi-model-pill>
-            <nimi-model-pill slot-id="transcribe"></nimi-model-pill>
-            <button type="button" @click="openNimiModels">{{ t('settings.modelManagement') }} · Nimi</button>
-          </div>
-          <ModelSettings v-else />
+          <ModelSettings />
         </div>
 
         <!-- 网络搜索配置 -->
@@ -339,7 +332,9 @@ const syncSettingsRoute = (sectionKey: string) => {
   })
 }
 
+const nimiCarrier = typeof __NIMI_WEKNORA_CARRIER__ === 'string'
 const isSectionSupported = (key: string): boolean => {
+  if (nimiCarrier && ['models', 'ollama', 'weknoracloud', 'model-catalog'].includes(key)) return false
   if (isIntegrationSection(key)) {
     return deploymentCapabilities.isSupported(
       INTEGRATION_TAB_CAPABILITY[integrationTabFromSection(key)],
@@ -412,7 +407,7 @@ const navItems = computed(() => {
   if (!authStore.currentTenantRole && !authStore.canAccessAllTenants) {
     return [] as NavItem[]
   }
-  return all.filter((it) => !(typeof __NIMI_WEKNORA_CARRIER__ === "string" && ["ollama","weknoracloud","model-catalog"].includes(it.key)) && canSeeSection(it.key) && isSectionSupported(it.key))
+  return all.filter((it) => canSeeSection(it.key) && isSectionSupported(it.key))
 })
 
 const navGroups = computed<NavGroup[]>(() => {
@@ -553,7 +548,7 @@ watch(() => uiStore.settingsInitialSection, (section) => {
   if (section && visible.value) {
     const normalizedSection = normalizeSettingsSection(section)
     if (redirectToToolbox(normalizedSection, uiStore.settingsInitialSubSection)) return
-    if (deploymentCapabilities.loaded && !isSectionSupported(normalizedSection)) {
+    if ((nimiCarrier || deploymentCapabilities.loaded) && !isSectionSupported(normalizedSection)) {
       MessagePlugin.warning(t('settings.capabilityUnavailable'))
       currentSection.value = navItems.value[0]?.key || 'general'
       currentSubSection.value = ''
@@ -593,7 +588,7 @@ watch(
       section,
       typeof route.query.tab === 'string' ? route.query.tab : undefined,
     )
-    if (capabilitiesLoaded && !isSectionSupported(normalizedSection)) {
+    if ((nimiCarrier || capabilitiesLoaded) && !isSectionSupported(normalizedSection)) {
       MessagePlugin.warning(t('settings.capabilityUnavailable'))
       const fallback = navItems.value[0]?.key || 'general'
       currentSection.value = fallback
@@ -630,8 +625,9 @@ const handleSettingsNav = (e: CustomEvent) => {
   const { section, subsection } = e.detail
   if (section) {
     const normalizedSection = normalizeSettingsSection(section)
+    if (nimiCarrier && normalizedSection === 'models') return
     if (redirectToToolbox(normalizedSection, subsection)) return
-    if (deploymentCapabilities.loaded && !isSectionSupported(normalizedSection)) {
+    if ((nimiCarrier || deploymentCapabilities.loaded) && !isSectionSupported(normalizedSection)) {
       MessagePlugin.warning(t('settings.capabilityUnavailable'))
       currentSection.value = navItems.value[0]?.key || 'general'
       currentSubSection.value = ''
@@ -664,8 +660,6 @@ watch(currentSection, () => {
 onUnmounted(() => {
   window.removeEventListener('settings-nav', handleSettingsNav as EventListener)
 })
-const nimiCarrier = typeof __NIMI_WEKNORA_CARRIER__ === 'string'
-function openNimiModels() { window.dispatchEvent(new Event('weknora-model-settings')) }
 </script>
 
 <style lang="less">

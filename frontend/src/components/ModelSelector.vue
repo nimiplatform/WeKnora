@@ -51,7 +51,7 @@
       >
         <div class="model-option add">
           <t-icon name="add" class="add-icon" />
-          <span class="model-name">{{ $t('model.addModelInSettings') }}</span>
+          <span class="model-name">{{ $t(nimiCarrier ? 'modelSettings.debug.groupModel' : 'model.addModelInSettings') }}</span>
         </div>
       </t-option>
     </t-select>
@@ -100,6 +100,7 @@ const models = ref<ModelConfig[]>([])
 const loading = ref(false)
 const { t } = useI18n()
 const chatResources = useChatResourcesStore()
+const nimiCarrier = typeof __NIMI_WEKNORA_CARRIER__ === 'string'
 
 const placeholderText = computed(() => {
   return props.placeholder || t('model.selectModelPlaceholder')

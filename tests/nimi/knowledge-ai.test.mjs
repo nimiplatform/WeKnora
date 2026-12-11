@@ -112,7 +112,31 @@ test('external retrieval models expose the image support of their selected targe
   assert.deepEqual(await binding('text.rerank'), { images: false, width: 0 })
 })
 
-test('embedding and text generation pass declared Wave D3 slot selections', async (t) => {
+test('a workspace default cannot grant image search to an unconfigured embedding slot', async (t) => {
+  const reads = []
+  const host = new KnowledgeAI({
+    aiConfig: { get: async ({ slotId }) => {
+      reads.push(slotId)
+      return { effectiveSelections: [
+        { capabilityContract: 'text.generate', state: 'ready',
+          resource: { oneofKind: 'local', local: { configuredFeatures: ['input.image'] } } },
+        { capabilityContract: 'text.embed', state: 'unconfigured' },
+      ] }
+    } },
+  }, ':memory:')
+  t.after(() => host.close())
+  const signal = new AbortController().signal
+  const status = await host.request('knowledge.config', {}, signal)
+  assert.deepEqual(status['text.generate'], { ready: true, images: true })
+  assert.deepEqual(status['text.embed'], { ready: false, images: false })
+  assert.deepEqual(reads.sort(), ['embed', 'main', 'rerank', 'transcribe'])
+  reads.length = 0
+  assert.deepEqual(await host.request('knowledge.retrievalBinding', { slot: 'text.embed', modelId: 'kb' }, signal),
+    { images: false, width: 0 })
+  assert.deepEqual(reads, ['embed'])
+})
+
+test('embedding and text generation pass the selected slots', async (t) => {
   const selections = []
   const host = new KnowledgeAI(
     {

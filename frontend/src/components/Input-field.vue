@@ -72,6 +72,7 @@ const settingsStore = useSettingsStore();
 const mentionAuth = useAuthStore();
 const browserConnection = useBrowserConnectionStore();
 const uiStore = useUIStore();
+const nimiCarrier = typeof __NIMI_WEKNORA_CARRIER__ === 'string';
 const orgStore = useOrganizationStore();
 const menuStore = useMenuStore();
 const chatResources = useChatResourcesStore();
@@ -1234,13 +1235,7 @@ watch(
 
 const handleGoToConversationModels = () => {
   showModelSelector.value = false;
-  router.push('/platform/settings');
-  setTimeout(() => {
-    const event = new CustomEvent('settings-nav', {
-      detail: { section: 'models', subsection: 'chat' },
-    });
-    window.dispatchEvent(event);
-  }, 100);
+  uiStore.openSettings('models', 'chat');
 };
 
 const handleModelChange = (value: string | number | Array<string | number> | undefined) => {
@@ -3291,7 +3286,7 @@ defineExpose({
                 <span>{{ $t('conversationSettings.models.chatGroupLabel') }}</span>
                 <button class="model-selector-add" type="button" @click="handleModelChange('__add_model__')">
                   <span class="add-icon">+</span>
-                  <span class="add-text">{{ $t('input.addModel') }}</span>
+                  <span class="add-text">{{ $t(nimiCarrier ? 'modelSettings.debug.groupModel' : 'input.addModel') }}</span>
                 </button>
               </div>
               <div class="model-selector-content">

@@ -26,6 +26,7 @@ async function membersFixture(t: TestContext, tenantId = 7, initialRole = 'owner
     user: { id: 'current-user' },
   })
   const { vm, close } = f.component(new URL('./TenantMembers.vue', import.meta.url), {
+    'vue-router': { useRouter: () => ({ resolve: (href: string) => ({ href }) }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key, tm: () => ({}), locale: ref('zh-CN') }) },
     'tdesign-vue-next': { MessagePlugin: { success() {}, error: assert.fail } },
     '@/stores/auth': { useAuthStore: () => auth },

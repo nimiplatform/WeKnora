@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import * as pinia from 'pinia'
+import * as appShell from '@nimiplatform/app-shell'
 import { marked } from 'marked'
 import { fixture, flush } from '../test-utils/vueFixture.ts'
 import * as manualDraft from '../utils/manualKnowledgeDraft.ts'
@@ -22,7 +23,7 @@ function setup(t: TestContext, api: Record<string, unknown> = {}, ensure = async
   const f = fixture(t)
   pinia.setActivePinia(pinia.createPinia())
   const { useUIStore } = f.evaluate(readFileSync(new URL('../stores/ui.ts', import.meta.url), 'utf8'), {
-    pinia, '../utils/sidebarWidth': sidebarWidth,
+    pinia, '../utils/sidebarWidth': sidebarWidth, '@nimiplatform/app-shell': appShell,
   })
   const ui = useUIStore()
   const messages: string[] = []

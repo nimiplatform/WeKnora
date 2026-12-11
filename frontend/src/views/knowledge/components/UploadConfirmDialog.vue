@@ -814,7 +814,7 @@ const chatResources = useChatResourcesStore()
 const editorResources = useEditorResourcesStore()
 const uiStore = useUIStore()
 
-const allModels = ref<any[]>([])
+const allModels = computed(() => chatResources.allModels)
 const embeddingTakesImages = computed(() => {
   const model = allModels.value.find(m => m.id === props.kbInfo?.embedding_model_id)
   // A shared model may be absent from the model list; the backend resolves it.
@@ -1475,15 +1475,6 @@ function applyOverridesToState(o?: KnowledgeProcessOverrides | null) {
   }
 }
 
-async function loadModels() {
-  try {
-    await chatResources.ensureModels()
-    allModels.value = chatResources.allModels || []
-  } catch {
-    allModels.value = []
-  }
-}
-
 async function loadSystemInfo() {
   try {
     await editorResources.ensureSystemInfo()
@@ -1529,7 +1520,7 @@ watch(
     }
     activeSection.value = getDefaultSection()
     chunkingMoreOpen.value = false
-    loadModels()
+    void chatResources.ensureModels().catch((error) => console.error("Failed to load models", error))
     loadSystemInfo()
     loadTags()
   },
