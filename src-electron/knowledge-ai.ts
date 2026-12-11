@@ -61,7 +61,7 @@ function sourceImage(value: string) {
   const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)
   if (!match) throw new Error('Expected an uploaded image')
   return {
-    bytes: Buffer.from(match[2], 'base64'),
+    body: Buffer.from(match[2], 'base64'),
     mimeType: match[1] as 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif',
   }
 }
@@ -70,7 +70,7 @@ async function uploadImages(services: Services, values: unknown, signal: AbortSi
   const ids: string[] = []
   for (const value of values) {
     signal.throwIfAborted()
-    const artifact = await services.ai.artifacts.upload(sourceImage(string(value)))
+    const artifact = await services.ai.artifacts.uploadStream({ ...sourceImage(string(value)), signal })
     signal.throwIfAborted()
     ids.push(artifact.artifactId)
   }
@@ -142,7 +142,7 @@ async function message(
         const url = string(object(part.image_url).url)
         if (url.startsWith('data:')) {
           const image = sourceImage(url)
-          const result = await services.ai.artifacts.upload(image)
+          const result = await services.ai.artifacts.uploadStream({ ...image, signal })
           signal.throwIfAborted()
           parts.push({ type: 'artifact-ref', artifactId: result.artifactId, mediaType: image.mimeType })
         } else parts.push({ type: 'image-url', url })
@@ -269,9 +269,11 @@ export class KnowledgeAI {
       }
       // Preserve the uploaded original. Speech models receive a mono PCM copy
       // for supported audio types, prepared by the public Runtime artifact API.
+      const uploaded = await ai.artifacts.uploadStream({ body: bytes, mimeType: mime, signal })
+      signal.throwIfAborted()
       let prepared = await ai.artifacts.upload({
-        bytes,
-        mimeType: mime,
+        source: { kind: 'artifact', artifactId: uploaded.artifactId },
+        mimeType: 'audio/wav',
         audioPreparation: { profile: 'canonical-pcm-v1' },
       })
       signal.throwIfAborted()
@@ -336,7 +338,7 @@ export class KnowledgeAI {
                   ? 'image/gif'
                   : null
         if (!mimeType) throw new Error('Unknown image format')
-        const image = await ai.artifacts.upload({ bytes, mimeType })
+        const image = await ai.artifacts.uploadStream({ body: bytes, mimeType, signal })
         signal.throwIfAborted()
         parts.push({ type: 'artifact-ref', artifactId: image.artifactId, mediaType: mimeType })
       }

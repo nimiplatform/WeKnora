@@ -6,20 +6,20 @@
   "main": "dist-electron/main.js",
   "license": "MIT",
   "author": "Tencent and WeKnora contributors",
-  "packageManager": "pnpm@10.34.7",
+  "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=24.22.3 <25.0.0"
+    "node": ">=24.24.0 <25.0.0"
   },
   "dependencies": {
-    "@nimiplatform/app-shell": "^0.24.0-rc.32",
-    "@nimiplatform/kit": "^0.24.0-rc.32",
-    "@nimiplatform/sdk": "^0.24.0-rc.20"
+    "@nimiplatform/app-shell": "^0.25.0-rc.1",
+    "@nimiplatform/kit": "^0.25.0-rc.2",
+    "@nimiplatform/sdk": "^0.25.0-rc.1"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "^0.16.0-rc.37",
+    "@nimiplatform/app-tools": "^0.16.0-rc.43",
     "@nimiplatform/nimi-coding": "0.7.1",
     "@electron/packager": "^20.3.0",
-    "electron": "^45.4.1",
+    "electron": "45.7.0",
     "esbuild": "^0.28.2",
     "vite": "^8.3.8",
     "typescript": "^6.0.3",

@@ -412,7 +412,7 @@ metadata:
   icon: assets/app-icon.png
   homepage_url: https://github.com/nimiplatform/WeKnora
   support_url: https://github.com/nimiplatform/WeKnora/issues
-  release_notes: CHANGELOG.md
+  release_notes: RELEASE_NOTES.md
   storefront:
     schema_version: 2
     default_locale: en
@@ -436,7 +436,7 @@ metadata:
             showcase_id: citation
       zh:
         tagline: 向自己的资料提问，沿着引用查阅原文
-        introduction_file: NIMI_APP.zh.md
+
         highlights:
           - id: ask
             title: 指定资料再提问
