@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -36,27 +37,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMain whitelists the loopback host: several vendors ship a placeholder
-// default URL (self-hosted runtimes) or a templated one (Azure), which the
-// SSRF guard rejects before any request is built. Those cases are re-pointed
-// at 127.0.0.1 by reachableBaseURL.
+// The HTTP fixtures and request builders use loopback only.
 func TestMain(m *testing.M) {
 	secutils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	defer secutils.ResetSSRFWhitelistForTest()
 	os.Exit(m.Run())
-}
-
-// reachableBaseURL replaces a placeholder or templated vendor URL with a
-// loopback one so the SSRF guard lets the request through. The protocol and
-// compat resolution under test do not depend on the host.
-func reachableBaseURL(url string) string {
-	if url == "" {
-		return ""
-	}
-	if strings.Contains(url, "your_") || strings.Contains(url, "{") {
-		return "http://127.0.0.1:9/v1"
-	}
-	return url
 }
 
 // bodyBuilder is implemented by every protocol client; it returns the exact
@@ -80,8 +65,15 @@ func buildBody(t *testing.T, cfg *chat.ChatConfig, opts *api.Options, stream boo
 	if cfg.APIKey == "" {
 		cfg.APIKey = "k"
 	}
-	cfg.BaseURL = reachableBaseURL(cfg.BaseURL)
-	client, err := chat.NewRemoteChat(cfg)
+	// A relay host can change the protocol. Resolve the original URL first,
+	// then build the same request against the loopback fixture without DNS.
+	resolved, err := chat.Resolve(cfg)
+	require.NoError(t, err)
+	local := *cfg
+	local.BaseURL = "http://127.0.0.1:9/v1"
+	local.ExtraConfig = map[string]string{models.ExtraAPI: string(resolved.API)}
+	maps.Copy(local.ExtraConfig, cfg.ExtraConfig)
+	client, err := chat.NewRemoteChat(&local)
 	require.NoError(t, err, "NewRemoteChat(%s/%s)", cfg.Provider, cfg.ModelName)
 	builder, ok := client.(bodyBuilder)
 	require.True(t, ok, "%s/%s: protocol client does not expose BuildRequestBody", cfg.Provider, cfg.ModelName)
@@ -575,7 +567,7 @@ func TestEveryChatModelRequestShape(t *testing.T) {
 				resolved := resolve(t, v.ID, m.ID)
 				cfg := &chat.ChatConfig{
 					Provider: v.ID, ModelName: m.ID,
-					BaseURL: reachableBaseURL(v.GetDefaultURL(types.ModelTypeKnowledgeQA)),
+					BaseURL: v.GetDefaultURL(types.ModelTypeKnowledgeQA),
 					AppID:   "app", AppSecret: "secret", // only used by signing vendors
 				}
 				for _, thinking := range []bool{true, false} {

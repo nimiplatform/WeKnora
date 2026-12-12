@@ -213,13 +213,13 @@ func TestNvidiaRerankScoresAreComparable(t *testing.T) {
 // requests that the far end rejects with something less readable.
 func TestSignedRerankVendorRequiresItsIdentityPair(t *testing.T) {
 	_, err := rerank.NewReranker(&rerank.RerankerConfig{
-		Provider: "weknoracloud", ModelName: "rerank",
+		Provider: "weknoracloud", ModelName: "rerank", BaseURL: "http://127.0.0.1:9",
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "AppID")
 
 	_, err = rerank.NewReranker(&rerank.RerankerConfig{
-		Provider: "weknoracloud", ModelName: "rerank", AppID: "app",
+		Provider: "weknoracloud", ModelName: "rerank", BaseURL: "http://127.0.0.1:9", AppID: "app",
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "AppSecret")

@@ -68,11 +68,7 @@ func TestCatalogMigrationBaseline(t *testing.T) {
 									ModelName: name,
 									AppID:     "app",
 									AppSecret: "secret",
-									BaseURL: reachableBaseURL(
-										vendor.GetDefaultURL(
-											types.ModelTypeKnowledgeQA,
-										),
-									),
+									BaseURL:   vendor.GetDefaultURL(types.ModelTypeKnowledgeQA),
 								},
 								&api.Options{
 									MaxTokens:       256,
