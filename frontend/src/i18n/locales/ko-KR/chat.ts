@@ -143,6 +143,7 @@ export default {
       thisYear: '{month}월 {day}일 {time}',
       otherYear: '{year}년 {month}월 {day}일 {time}'
     },
+    replyUnavailable: '이 답변을 복구할 수 없습니다. 질문은 저장되어 있으니 다시 질문해 주세요.',
     preparingAnswer: '답변을 준비하고 있습니다…',
     connectingModelAndGeneratingAnswer: '모델에 연결하여 답변을 생성하고 있습니다…',
     modelStillResponding: '모델 응답이 평소보다 오래 걸리고 있습니다. 계속 기다리는 중…',

@@ -1889,7 +1889,18 @@ watch(error, (newError) => {
         recoverIncompleteMessage();
         return;
     }
-    MessagePlugin.error(newError);
+    const interrupted = lastStreamRequest.value?.method === 'GET' && currentAssistantMessageId.value
+        ? findLastMessage((message) => message.role === 'assistant' && !message.is_completed
+            && persistedAssistantId(message) === currentAssistantMessageId.value)
+        : undefined;
+    if (interrupted) {
+        // Keep any partial answer. The server did not confirm completion.
+        interrupted.resumeError = newError;
+        interrupted.thinking = false;
+        interrupted.artifactsCollecting = false;
+    } else {
+        MessagePlugin.error(newError);
+    }
     isReplying.value = false;
     loading.value = false;
     // 清空当前 assistant message ID

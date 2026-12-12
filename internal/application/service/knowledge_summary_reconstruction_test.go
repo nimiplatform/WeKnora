@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/config"
@@ -13,13 +14,15 @@ import (
 
 type summaryContentCaptureChat struct {
 	messages []chat.Message
+	format   json.RawMessage
 }
 
 func (m *summaryContentCaptureChat) Chat(
 	_ context.Context,
 	messages []chat.Message,
-	_ *chat.ChatOptions,
+	opts *chat.ChatOptions,
 ) (*types.ChatResponse, error) {
+	m.format = opts.Format
 	m.messages = append([]chat.Message(nil), messages...)
 	return &types.ChatResponse{Content: "summary"}, nil
 }
@@ -75,6 +78,11 @@ func TestGetSummaryReconstructsTableChunksWithSyntheticHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getSummary() error = %v", err)
 	}
+	var format struct {
+		Required []string `json:"required"`
+	}
+	require.NoError(t, json.Unmarshal(model.format, &format))
+	require.ElementsMatch(t, []string{"summary", "gist", "topics", "doc_type", "typical_question"}, format.Required)
 	if len(model.messages) != 2 {
 		t.Fatalf("summary model received %d messages, want 2", len(model.messages))
 	}
@@ -118,6 +126,13 @@ func TestGetSummaryRejectsUnusableModelOutput(t *testing.T) {
 		response *types.ChatResponse
 		wantErr  error
 	}{
+		{
+			name: "profile fragment missing the opening object",
+			response: &types.ChatResponse{
+				Content: `", "潮位传感器", "校准读数" ], "doc_type": "现场通知", "typical_question": "AUR`,
+			},
+			wantErr: errSummaryOutputNotParsable,
+		},
 		{
 			name: "reply truncated at the completion budget",
 			response: &types.ChatResponse{

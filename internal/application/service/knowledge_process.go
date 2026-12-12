@@ -1146,6 +1146,9 @@ func normalizeSummaryReplyContent(content string) string {
 	return content
 }
 
+// A truncated profile can also start in the middle of its topics array.
+var summaryField = regexp.MustCompile(`(^|,)\s*"(summary|gist|topics|doc_type|typical_question)"\s*:`)
+
 // summaryReplyIsJSONShaped reports whether the reply really is a structured
 // JSON payload, either directly or inside a markdown code fence. Only such
 // replies are held to the structured contract below; anything else is a
@@ -1162,6 +1165,8 @@ func summaryReplyIsJSONShaped(content string) bool {
 		return false
 	}
 	switch content[0] {
+	case '"', ',', ']':
+		return summaryField.MatchString(content)
 	case '{':
 		return true
 	case '[':
@@ -1535,6 +1540,7 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 		Temperature: 0.3,
 		MaxTokens:   maxTokens,
 		Thinking:    &thinking,
+		Format:      secutils.GenerateSchema[documentProfileOutput](),
 	})
 	if err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Errorf("GetSummary failed")

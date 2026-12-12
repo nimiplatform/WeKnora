@@ -15,7 +15,7 @@
                 </span>
             </div>
             <div v-if="session.isRagMode" class="rag-answer-stack">
-                <RagPipelineProgress :session="session" :embedded-mode="embeddedMode" />
+                <RagPipelineProgress v-if="!session.resumeError" :session="session" :embedded-mode="embeddedMode" />
                 <AgentStreamDisplay v-if="session.isAgentMode" :session="session" :session-id="sessionId"
                     :user-query="userQuery" :rag-mode="true" :follow-up-loading="followUpLoading"
                     :embedded-mode="embeddedMode" defer-tool-approvals
@@ -44,6 +44,7 @@
             </template>
             <deepThink :deepSession="session" v-if="session.showThink && !session.isAgentMode"></deepThink>
         </div>
+        <p v-if="session.resumeError" role="alert">{{ t('chat.replyUnavailable') }}</p>
         <!-- 非 Agent 模式下才显示传统的 markdown 渲染 -->
         <div ref="parentMd" v-if="!session.hideContent && !session.isAgentMode">
             <!-- 直接渲染完整内容，避免切分导致的问题，样式与 thinking 一致 -->

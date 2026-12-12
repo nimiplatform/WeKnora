@@ -143,6 +143,7 @@ export default {
       thisYear: '{month}月{day}日 {time}',
       otherYear: '{year}年{month}月{day}日 {time}'
     },
+    replyUnavailable: '无法恢复这条回复。问题已保留，可以重新提问。',
     preparingAnswer: '正在准备回答…',
     connectingModelAndGeneratingAnswer: '正在连接模型并生成回答…',
     modelStillResponding: '模型响应较慢，仍在等待…',

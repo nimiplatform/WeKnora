@@ -366,6 +366,7 @@ export default {
       thisYear: '{month}/{day} {time}',
       otherYear: '{year}/{month}/{day} {time}'
     },
+    replyUnavailable: 'この回答は復元できません。質問は保存されています。もう一度質問してください。',
     preparingAnswer: '回答を準備しています…',
     connectingModelAndGeneratingAnswer: 'モデルに接続して回答を生成しています…',
     modelStillResponding: 'モデルの応答に通常より時間がかかっています。お待ちください…',

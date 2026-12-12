@@ -143,6 +143,7 @@ export default {
       thisYear: '{month}月{day}日 {time}',
       otherYear: '{year}年{month}月{day}日 {time}'
     },
+    replyUnavailable: '無法復原這則回覆。問題已保留，可以重新提問。',
     preparingAnswer: '正在準備回答…',
     connectingModelAndGeneratingAnswer: '正在連結模型並生成回答…',
     modelStillResponding: '模型回應較慢，仍在等待…',

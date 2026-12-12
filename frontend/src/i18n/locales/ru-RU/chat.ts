@@ -143,6 +143,7 @@ export default {
       thisYear: '{day}.{month} {time}',
       otherYear: '{day}.{month}.{year} {time}'
     },
+    replyUnavailable: 'Не удалось восстановить ответ. Вопрос сохранён, его можно задать снова.',
     preparingAnswer: 'Подготовка ответа…',
     connectingModelAndGeneratingAnswer: 'Подключение к модели и создание ответа…',
     modelStillResponding: 'Модель отвечает дольше обычного, продолжаем ждать…',

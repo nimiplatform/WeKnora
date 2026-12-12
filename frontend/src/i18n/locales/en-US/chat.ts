@@ -366,6 +366,7 @@ export default {
       thisYear: '{month}/{day} {time}',
       otherYear: '{month}/{day}/{year} {time}'
     },
+    replyUnavailable: 'This reply is no longer available. Your question is saved. You can ask it again.',
     preparingAnswer: 'Preparing an answer…',
     connectingModelAndGeneratingAnswer: 'Connecting to the model and generating an answer…',
     modelStillResponding: 'The model is taking longer than usual, still waiting…',
