@@ -70,9 +70,13 @@ This fork preserves Tencent/WeKnora 0.9.1 at `975b10c3df8b99c6ec0917fb034e5d4a6d
 
 Work from the repository root with Node 24.24.0 or later in the 24.x series, pnpm 10.34.9, Go 1.26, Rust/Cargo, a C toolchain, Bash, and uv with Python 3.12. On Windows x64, install the Rust target with `rustup target add x86_64-pc-windows-gnu` and make Git Bash, uv and the MinGW-w64 C and C++ compilers available on the PATH inherited by Nimi Home. The Go service uses CGO for SQLite, DuckDB and the anydoc converter. Install the published Nimi packages with `pnpm install --frozen-lockfile`.
 
-Run `pnpm install`, then `pnpm dev` with a compatible Nimi Home signed in and Developer Mode enabled. For existing data, use `pnpm dev -- --list-registrations` and `pnpm dev -- --resume <selector>` with the selector from the current Home. The initial build prepares the pinned anydoc library and Python document reader. The Go service uses an authenticated loopback listener. The Python reader uses a private Unix socket on macOS or a loopback-only gRPC connection with a per-launch App token on Windows. Neither receives Nimi credentials.
+Run `pnpm dev` with a compatible Nimi Home signed in and Developer Mode enabled. For existing data, use `pnpm dev -- --list-registrations` and `pnpm dev -- --resume <selector>` with the selector from the current Home. The initial build prepares the pinned anydoc library and Python document reader. The Go service uses an authenticated loopback listener. The Python reader uses a private Unix socket on macOS or a loopback-only gRPC connection with a per-launch App token on Windows. Neither receives Nimi credentials.
 
-The current host profile contains `weknora/<workspace-id>/knowledge.db`, `files/` and `workspace.sqlite`. The latter binds model indexes to their Runtime embedding space and holds WeKnora service keys. Choose another registered workspace for independent data. HTML, DOCX, Markdown, plain text and audio follow the upstream ingestion path. New model routes and independent operating systems need their own acceptance.
+Use `pnpm dev:web` to open the same workspace from the browser. Select a text model and an embedding model from the Nimi button at the window edge. A library’s index is bound to its embedding space. Keep the same embedding model for existing indexes.
+
+The workspace stores `knowledge.db`, `files/` and `workspace.sqlite` under `weknora/<workspace-id>/`. Each registration uses its own directory. See [Start with a document](NIMI_APP.md) to try retrieval and citations.
+
+Run `pnpm test:app` for Go, Electron and frontend checks. When linking Windows packages with MinGW, if the linker cannot resolve `WakeByAddressSingle`, include `-lsynchronization` in `CGO_LDFLAGS` for the build process. Use `pnpm build:electron:production` for the desktop package.
 
 ## Quick Start
 
