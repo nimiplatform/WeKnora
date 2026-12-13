@@ -599,7 +599,7 @@ const clearReparseAck = (id: string) => {
   pendingReparseAck.delete(id);
 };
 
-const applyOptimisticBatchReparse = (ids: string[]) => {
+const trackSubmittedReparse = (ids: string[]) => {
   const idSet = new Set(ids);
   for (const card of cardList.value) {
     if (!idSet.has(card.id)) continue;
@@ -617,6 +617,7 @@ const applyOptimisticBatchReparse = (ids: string[]) => {
     delete traceAvailableById[card.id];
     traceAvailableById[card.id] = true;
   }
+  scheduleWikiStatusProbes();
 };
 
 // 切换知识库、目录或离开页面时，让定时任务和未返回的请求一起失效。
@@ -654,10 +655,9 @@ const confirmBatchReparse = async () => {
     if (statusPollingDisposed || submissionGeneration !== statusPollGeneration) return;
     if (res?.success) {
       MessagePlugin.success(t('knowledgeBase.batchReparseSuccess', { count: ids.length }));
-      applyOptimisticBatchReparse(ids);
+      trackSubmittedReparse(ids);
       clearSelection();
       batchMode.value = false;
-      scheduleWikiStatusProbes();
     } else {
       MessagePlugin.error(res?.message || t('knowledgeBase.batchReparseFailed'));
     }
@@ -2877,7 +2877,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       <!-- DocContent drawer (shared by documents tab and wiki source refs) -->
       <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEdit"
         :canDownloadKB="canDownloadKnowledge" :kbId="kbId"
-        @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState">
+        @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState"
+        @reparse-submitted="trackSubmittedReparse([$event])">
       </DocContent>
     </div>
   </template>

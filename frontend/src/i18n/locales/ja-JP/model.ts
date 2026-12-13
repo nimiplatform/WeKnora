@@ -192,6 +192,10 @@ export default {
     defaultTag: 'デフォルト',
     addModelInSettings: 'モデルを追加するにはシステム設定を開いてください',
     loadFailed: 'モデル一覧の読み込みに失敗しました',
+    changeInCenter: 'Nimi Center で変更',
+    useCurrent: 'このモデルを使用',
+    unavailableInCenter: 'モデルを利用できません',
+    imageUnsupported: 'このモデルは画像入力に対応していません',
     selectModelPlaceholder: 'モデルを選択',
     searchPlaceholder: 'モデルを検索...',
     editor: {

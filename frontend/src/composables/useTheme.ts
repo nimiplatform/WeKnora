@@ -65,6 +65,7 @@ function applyTheme(mode: ThemeMode) {
   if (lastEffective === effective) return
   lastEffective = effective
   document.documentElement.setAttribute('theme-mode', effective)
+  document.documentElement.dataset.nimiScheme = effective
   syncWailsNativeChrome(effective)
 }
 

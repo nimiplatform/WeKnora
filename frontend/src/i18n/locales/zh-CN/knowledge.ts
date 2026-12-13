@@ -248,7 +248,7 @@ export default {
       label: '启用音频语音识别',
       desc: '启用后可上传音频到知识库，系统自动将语音转写为文本并参与解析与检索',
       modelLabel: 'ASR 模型',
-      modelDescription: '用于音频中语音转文本的识别模型（如 OpenAI Whisper）',
+      modelDescription: '把录音转成文字，方便按内容检索。',
       modelPlaceholder: '请选择 ASR 模型',
       languageLabel: '音频语言提示',
       languageDescription: '可选；指定主要语种可提高部分 ASR 模型的识别稳定性，留空时自动检测',

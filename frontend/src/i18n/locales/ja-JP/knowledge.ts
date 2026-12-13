@@ -1537,7 +1537,7 @@ export default {
       label: '音声認識を有効化',
       desc: '有効にすると、ナレッジベースに音声をアップロードでき、音声はテキストに書き起こされて解析と検索に利用されます。',
       modelLabel: 'ASRモデル',
-      modelDescription: '音声をテキストに変換するモデル（例: OpenAI Whisper）',
+      modelDescription: '録音した音声を文字に起こし、内容を検索できるようにします。',
       modelPlaceholder: 'ASRモデルを選択',
       languageLabel: '音声の言語ヒント',
       languageDescription: '任意。主要な言語のヒントを指定すると、一部のASRモデルで精度が向上します。空欄の場合は自動判定します。',

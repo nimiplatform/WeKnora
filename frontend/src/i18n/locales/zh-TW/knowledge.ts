@@ -248,7 +248,7 @@ export default {
       label: '啟用音訊語音辨識',
       desc: '啟用後可上傳音訊到知識庫，系統自動將語音轉寫為文字並參與解析與檢索',
       modelLabel: 'ASR 模型',
-      modelDescription: '用於音訊中語音轉文字的識別模型（如 OpenAI Whisper）',
+      modelDescription: '將錄音轉為文字，方便依內容搜尋。',
       modelPlaceholder: '請選擇 ASR 模型',
       languageLabel: '音訊語言提示',
       languageDescription: '可選；指定主要語種可提高部分 ASR 模型的識別穩定性，留空時自動檢測',

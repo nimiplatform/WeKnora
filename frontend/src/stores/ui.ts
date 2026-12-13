@@ -42,7 +42,8 @@ export const useUIStore = defineStore('ui', {
   actions: {
     openSettings(section?: string, subSection?: string) {
       if (typeof __NIMI_WEKNORA_CARRIER__ === 'string' && section === 'models') {
-        getNimiShell()?.openModelDrawer(subSection ? modelSlots.get(subSection) : undefined)
+        const slotId = subSection && modelSlots.get(subSection.toLowerCase())
+        getNimiShell()?.openCenter(slotId ? { section: 'models', slotId } : { section: 'models' })
         return
       }
       this.settingsInitialSection = section || null

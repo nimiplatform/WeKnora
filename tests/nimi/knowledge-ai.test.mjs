@@ -136,6 +136,34 @@ test('a workspace default cannot grant image search to an unconfigured embedding
   assert.deepEqual(reads, ['embed'])
 })
 
+test('model changes refresh all four capabilities independently without running a task', async (t) => {
+  const contracts = { main: 'text.generate', embed: 'text.embed', rerank: 'text.rerank', transcribe: 'audio.transcribe' }
+  const active = new Set(['main', 'transcribe'])
+  const host = new KnowledgeAI({
+    aiConfig: { get: async ({ slotId }) => ({
+      effectiveSelections: [{
+        capabilityContract: contracts[slotId],
+        state: active.has(slotId) ? 'ready' : 'blocked',
+        resource: { oneofKind: 'local', local: { configuredFeatures: slotId === 'main' ? [] : ['input.image'] } },
+      }],
+    }) },
+  }, ':memory:')
+  t.after(() => host.close())
+  const read = () => host.request('knowledge.config', {}, new AbortController().signal)
+  const initial = await read()
+  assert.deepEqual(initial['text.generate'], { ready: true, images: false })
+  assert.equal(initial['audio.transcribe'].ready, true)
+  assert.deepEqual(initial['text.embed'], { ready: false, images: false })
+  active.clear()
+  active.add('embed')
+  active.add('rerank')
+  const changed = await read()
+  assert.deepEqual(changed['text.generate'], { ready: false, images: false })
+  assert.equal(changed['audio.transcribe'].ready, false)
+  assert.equal(changed['text.rerank'].ready, true)
+  assert.deepEqual(changed['text.embed'], { ready: true, images: true })
+})
+
 test('embedding and text generation pass the selected slots', async (t) => {
   const selections = []
   const host = new KnowledgeAI(

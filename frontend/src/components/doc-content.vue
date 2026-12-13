@@ -245,7 +245,7 @@ mermaid.initialize({
 });
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
 const sourceUrl = computed(() => documentSourceUrl(props.details));
-const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
+const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange", "reparseSubmitted"]);
 const assistant = useAssistantStore();
 const readingAssistantActions = computed(() => {
   const source = JSON.stringify({ knowledge_base_id: props.kbId, knowledge_id: props.details?.id });
@@ -1652,7 +1652,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
         @close="closeTimeline">
         <div class="kp-drawer-shell" :class="{ 'kp-drawer-shell--resizing': timelineDrawerResizing }">
           <KnowledgeProcessingTimeline v-if="details.id && timelineDrawerVisible" :knowledge-id="details.id"
-            :parse-status="details.parse_status" :doc-title="details.title" show-close @close="closeTimeline" />
+            :parse-status="details.parse_status" :doc-title="details.title" show-close @close="closeTimeline"
+            @reparse-submitted="emit('reparseSubmitted', $event)" />
         </div>
       </t-drawer>
 

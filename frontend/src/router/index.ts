@@ -1,3 +1,4 @@
+import { businessSessionStorage, businessStorage } from '../nimi/account-binding'
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
 import { defineComponent } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
@@ -21,7 +22,7 @@ const LITE_LAST_PATH_KEY = 'weknora_lite_last_path'
 const SettingsRouteOutlet = defineComponent({ name: 'SettingsRouteOutlet', render: () => null })
 
 function isLiteEdition(authStore: ReturnType<typeof useAuthStore>) {
-  return authStore.isLiteMode || localStorage.getItem('weknora_lite_mode') === 'true'
+  return authStore.isLiteMode || businessStorage().getItem('weknora_lite_mode') === 'true'
 }
 
 function isLiteSpaDefaultEntry(to: RouteLocationNormalized) {
@@ -265,14 +266,14 @@ function persistLoginResponse(authStore: ReturnType<typeof useAuthStore>, respon
 }
 
 async function hydrateSessionFromToken(authStore: ReturnType<typeof useAuthStore>) {
-  const token = localStorage.getItem('weknora_token')
+  const token = businessStorage().getItem('weknora_token')
   if (!token) return false
 
   if (!authStore.token) {
     authStore.setToken(token)
   }
 
-  const storedRefreshToken = localStorage.getItem('weknora_refresh_token')
+  const storedRefreshToken = businessStorage().getItem('weknora_refresh_token')
   if (storedRefreshToken && !authStore.refreshToken) {
     authStore.setRefreshToken(storedRefreshToken)
   }
@@ -284,10 +285,16 @@ async function hydrateSessionFromToken(authStore: ReturnType<typeof useAuthStore
 
 let autoSetupAttempted = false
 let liteDeepLinkRestoreDone = false
+let workspaceStorage: ReturnType<typeof businessStorage> | undefined
 
 // 路由守卫：检查认证状态和系统初始化状态
 router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore()
+  if (workspaceStorage !== businessStorage()) {
+    workspaceStorage = businessStorage()
+    autoSetupAttempted = false
+    liteDeepLinkRestoreDone = false
+  }
 
   // OIDC 回跳登录结果依赖 App.vue 在挂载后消费 URL hash。
   // 如果这里先按“未登录”拦截到 /login，会导致回调结果没有机会落盘。
@@ -307,7 +314,7 @@ router.beforeEach(async (to, from, next) => {
   if (!liteDeepLinkRestoreDone) {
     liteDeepLinkRestoreDone = true
     if (isLiteEdition(authStore)) {
-      const saved = sessionStorage.getItem(LITE_LAST_PATH_KEY)
+      const saved = businessSessionStorage().getItem(LITE_LAST_PATH_KEY)
       if (saved && isSafeLiteRestoreTarget(saved) && isLiteSpaDefaultEntry(to)) {
         if (saved !== to.fullPath) {
           next(saved)
@@ -361,7 +368,7 @@ router.beforeEach(async (to, from, next) => {
 
       if (!autoSetupAttempted) {
         autoSetupAttempted = true
-        localStorage.removeItem('weknora_auto_setup_failed')
+        businessStorage().removeItem('weknora_auto_setup_failed')
         try {
           const response = await autoSetup()
           if (response.success) {
@@ -429,7 +436,7 @@ router.afterEach((to) => {
   if (!isLiteEdition(useAuthStore())) return
   if (to.path === '/login') return
   if (!to.path.startsWith('/platform')) return
-  sessionStorage.setItem(LITE_LAST_PATH_KEY, to.fullPath)
+  businessSessionStorage().setItem(LITE_LAST_PATH_KEY, to.fullPath)
 })
 
 export default router

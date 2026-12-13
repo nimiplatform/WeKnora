@@ -4,12 +4,40 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/models/providers"
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNimiModelStatus(t *testing.T) {
+	rows := []*dto.ModelResponse{
+		{ID: "chat", Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive},
+		{ID: "vision", Type: types.ModelTypeVLLM, Status: types.ModelStatusActive},
+		{ID: "embedding", Type: types.ModelTypeEmbedding, Status: types.ModelStatusActive},
+		{ID: "rerank", Type: types.ModelTypeRerank, Status: types.ModelStatusActive},
+		{ID: "asr", Type: types.ModelTypeASR, Status: types.ModelStatusActive},
+	}
+	applyNimiModelStatus(rows, map[string]nimiModelStatus{
+		"text.generate":    {Ready: true},
+		"text.embed":       {Images: true},
+		"text.rerank":      {Ready: true, Images: true},
+		"audio.transcribe": {Ready: true},
+	})
+	assert.Equal(t, types.ModelStatusActive, rows[0].Status)
+	assert.Equal(t, types.ModelStatus("image_unsupported"), rows[1].Status)
+	assert.Equal(t, types.ModelStatus("unavailable"), rows[2].Status)
+	assert.False(t, rows[2].Parameters.SupportsVision)
+	assert.Empty(t, rows[2].Capabilities.Input)
+	assert.Equal(t, []string{"text", "image"}, rows[3].Capabilities.Input)
+	assert.Equal(t, []string{"audio"}, rows[4].Capabilities.Input)
+	assert.Equal(t, "vision", rows[1].ID)
+	applyNimiModelStatus(rows, nil)
+	assert.Equal(t, types.ModelStatus("unavailable"), rows[1].Status)
+	assert.False(t, rows[3].Parameters.SupportsVision)
+}
 
 func TestModelUpdateRequestDisplayNamePresence(t *testing.T) {
 	var omitted UpdateModelRequest

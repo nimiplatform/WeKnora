@@ -1,28 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { waitForNimiShell, type NimiAppSessionSnapshot, type NimiShellElement } from '@nimiplatform/app-shell'
+import { waitForNimiShell, type NimiAppSessionSnapshot } from '@nimiplatform/app-shell'
 import { useWebShell } from './business-fetch'
+import { admittedWebView, businessViewSignal } from './account-binding'
 
 const props = defineProps<{
   carrier: 'desktop' | 'web'
   prepareWorkspace?: () => Promise<void>
 }>()
 
-const shellRef = shallowRef<NimiShellElement | null>(null)
 const snapshot = shallowRef<NimiAppSessionSnapshot | null>(null)
 const zh = navigator.language.toLowerCase().startsWith('zh')
 const t = (en: string, cn: string) => (zh ? cn : en)
 
 const connected = computed(() => snapshot.value?.runtime.status === 'connected')
-const viewKey = computed(
-  () =>
-    snapshot.value?.webView?.viewKey ??
-    (snapshot.value?.runtime.status === 'connected' ? snapshot.value.runtime.scope.viewKey : null),
-)
-const showRetry = computed(
-  () => Boolean(viewKey.value) && snapshot.value?.runtime.status === 'disconnected',
-)
-
+const viewKey = computed(() => {
+  const current = snapshot.value
+  if (!current) return null
+  if (props.carrier === 'web') return admittedWebView(current)
+  return current.runtime.status === 'connected' ? current.runtime.scope.viewKey : null
+})
 const product = ref<HTMLElement>()
 const issue = ref('')
 const attempt = ref(0)
@@ -36,13 +33,6 @@ const shellAbort = new AbortController()
 
 function errorMessage(error: unknown) {
   return error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error)
-}
-
-function reconnect() {
-  issue.value = ''
-  void shellRef.value?.session?.connectRuntime().catch((error: unknown) => {
-    issue.value = errorMessage(error)
-  })
 }
 
 watch(
@@ -63,7 +53,7 @@ watch(
       if (id !== generation) return
       const { mountWeKnora } = await import('../mount')
       if (id !== generation) return
-      const release = await mountWeKnora(container)
+      const release = await mountWeKnora(container, businessViewSignal(key))
       if (id === generation) {
         unmount = release
         workspaceOpen.value = true
@@ -83,7 +73,6 @@ onMounted(() => {
   void waitForNimiShell({ signal: shellAbort.signal })
     .then((shell) => {
       if (shellAbort.signal.aborted) return
-      shellRef.value = shell
       const sync = () => {
         snapshot.value = shell.snapshot
       }
@@ -91,9 +80,12 @@ onMounted(() => {
       if (props.carrier === 'web') {
         detachWebShell = useWebShell(shell)
       }
+      const revoke = () => { snapshot.value = null }
+      shell.addEventListener('nimi:revoked', revoke)
       shell.addEventListener('nimi:scope-change', sync)
       shell.addEventListener('nimi:state-change', sync)
       detachShell = () => {
+        shell.removeEventListener('nimi:revoked', revoke)
         shell.removeEventListener('nimi:scope-change', sync)
         shell.removeEventListener('nimi:state-change', sync)
       }
@@ -113,10 +105,6 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="carrier">
-    <div v-if="viewKey && !connected" class="notice" role="status">
-      {{ t('Your draft stays here. Sending will resume when your PC reconnects.', '草稿会保留在此处，重新连接电脑后即可发送。') }}
-      <button v-if="showRetry" type="button" @click="reconnect">{{ t('Reconnect', '重新连接') }}</button>
-    </div>
     <div v-if="viewKey && (issue || opening)" class="workspace-status" role="status">
       <strong>{{ opening ? t('Opening your library…', '正在打开知识库…') : t('Your PC workspace is unavailable', '电脑上的知识库暂不可用') }}</strong>
       <p v-if="issue">{{ issue }}</p>
@@ -167,7 +155,6 @@ button:disabled {
   cursor: default;
   opacity: 0.55;
 }
-.notice,
 .workspace-status {
   padding: 12px 16px;
   background: var(--paper);

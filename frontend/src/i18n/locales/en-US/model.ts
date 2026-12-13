@@ -192,6 +192,10 @@ export default {
     defaultTag: 'Default',
     addModelInSettings: 'Go to global settings to add models',
     loadFailed: 'Failed to load model list',
+    changeInCenter: 'Change in Nimi Center',
+    useCurrent: 'Use this model',
+    unavailableInCenter: 'Model unavailable',
+    imageUnsupported: 'This model cannot read images',
     selectModelPlaceholder: 'Select a model',
     searchPlaceholder: 'Search models...',
     editor: {

@@ -33,6 +33,8 @@ async function fixture(options: { autoPoll?: boolean; compact?: boolean } = {}) 
   const requests: Array<ReturnType<typeof deferred> & { id: string; attempt?: number }> = []
   const details: Array<ReturnType<typeof deferred> & { id: string }> = []
   const events: boolean[] = [], summaries: any[] = [], warnings: unknown[][] = []
+  const retries: Array<ReturnType<typeof deferred> & { id: string }> = []
+  const submitted: string[] = []
   const timers = new Map<number, { callback: () => void; delay: number }>()
   let timerID = 0
   const exports: any = {}
@@ -49,6 +51,9 @@ async function fixture(options: { autoPoll?: boolean; compact?: boolean } = {}) 
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === 'tdesign-vue-next') return { MessagePlugin: { success() {}, error() {} } }
       if (name === '@/api/knowledge-base/index') return {
+        reparseKnowledge: (id: string) => {
+          const request = { ...deferred(), id }; retries.push(request); return request.promise
+        },
         getKnowledgeSpans: (id: string, attempt?: number) => {
           const request = { ...deferred(), id, attempt }; requests.push(request); return request.promise
         },
@@ -73,19 +78,56 @@ async function fixture(options: { autoPoll?: boolean; compact?: boolean } = {}) 
   let instance: any
   const app = renderer.createApp({ setup: () => () => h(exports.default, {
     ...props, ref: (value: any) => { if (value) instance = value },
+    onReparseSubmitted: (id: string) => submitted.push(id),
     'onUpdate:hasSpans': (value: boolean) => events.push(value),
     'onUpdate:summary': (value: any) => summaries.push(value),
   }) })
   app.mount({})
   await flush()
   return {
-    props, requests, details, events, summaries, warnings, timers,
+    props, requests, details, events, summaries, warnings, timers, retries, submitted,
     state: instance.$.setupState,
     switchTo: async (id: string) => { props.knowledgeId = id; await flush() },
     poll: () => { for (const timer of timers.values()) if (timer.delay === 2000) timer.callback() },
     dispose: () => app.unmount(),
   }
 }
+
+test('retry notifies the document list only after acceptance and refreshes the submitted trace', async t => {
+  const f = await fixture(); t.after(f.dispose)
+  f.requests[0]!.resolve(spans('A')); await flush()
+  const retry = f.state.onRetry()
+  assert.equal(f.retries[0]!.id, 'A')
+  assert.deepEqual(f.submitted, [])
+  f.retries[0]!.resolve({ success: true }); await flush()
+  assert.deepEqual(f.submitted, ['A'])
+  assert.equal(f.requests[1]!.id, 'A')
+  f.requests[1]!.resolve(spans('A', 2)); await retry
+  assert.equal(f.state.selectedAttempt, 2)
+})
+
+test('a rejected retry leaves the list and selected trace intact', async t => {
+  const f = await fixture(); t.after(f.dispose)
+  f.requests[0]!.resolve(spans('A')); await flush()
+  const retry = f.state.onRetry()
+  f.retries[0]!.reject(new Error('Rejected')); await retry
+  assert.deepEqual(f.submitted, [])
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.state.selectedAttempt, 1)
+})
+
+test('a retry for the previous document does not restart the current trace', async t => {
+  const f = await fixture(); t.after(f.dispose)
+  f.requests[0]!.resolve(spans('A')); await flush()
+  const retry = f.state.onRetry()
+  await f.switchTo('B')
+  f.requests[1]!.resolve(spans('B', 2)); await flush()
+  const readsBeforeAck = f.requests.length
+  f.retries[0]!.resolve({ success: true }); await retry
+  assert.deepEqual(f.submitted, [])
+  assert.equal(f.state.selectedAttempt, 2)
+  assert.equal(f.requests.length, readsBeforeAck)
+})
 
 for (const outcome of ['success', 'failure', 'empty'] as const) {
   test(`switching completed documents fetches B immediately and ignores A's late ${outcome}`, async t => {

@@ -12,6 +12,10 @@ const compiled = ts.transpileModule(
   readFileSync(new URL('./useSkillInstallerModel.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText
+const accountBindingCompiled = ts.transpileModule(
+  readFileSync(new URL('../nimi/account-binding.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText
 const preferenceStorageCompiled = ts.transpileModule(
   readFileSync(new URL('./preferenceStorage.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
@@ -46,7 +50,15 @@ function fixture(options: {
   if (options.userId) store.set('weknora_user', JSON.stringify({ id: options.userId }))
   const exports: { useSkillInstallerModel?: typeof useSkillInstallerModel } = {}
   const preferenceExports: Record<string, unknown> = {}
-  runInNewContext(preferenceStorageCompiled, { exports: preferenceExports, localStorage, require: () => { throw new Error('preferenceStorage must stay dependency-free') } })
+  const accountExports = {}
+  runInNewContext(accountBindingCompiled, { exports: accountExports, localStorage })
+  runInNewContext(preferenceStorageCompiled, {
+    exports: preferenceExports,
+    require(name: string) {
+      if (name === '../nimi/account-binding') return accountExports
+      throw new Error(`Unexpected storage dependency: ${name}`)
+    },
+  })
   runInNewContext(compiled, {
     exports,
     localStorage,

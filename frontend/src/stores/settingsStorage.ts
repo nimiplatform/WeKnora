@@ -1,3 +1,4 @@
+import { businessStorage } from '../nimi/account-binding'
 import { safeRemoveItem, safeSetItem } from "@/composables/preferenceStorage";
 import { reconcileBuiltinAgentMode } from "@/utils/agent-mode";
 
@@ -58,7 +59,7 @@ export function loadAndReconcileSettings<T extends ReconcilableSettings>(
   defaultSettings: T,
 ): T {
   try {
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    const raw = businessStorage().getItem(SETTINGS_STORAGE_KEY);
     if (!raw) {
       return reconcileLoadedSettings(cloneSettings(defaultSettings));
     }

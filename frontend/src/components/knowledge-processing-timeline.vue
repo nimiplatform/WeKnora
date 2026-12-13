@@ -84,6 +84,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'update:hasSpans', has: boolean): void
   (e: 'update:summary', summary: { totalMs: number; status: string; stageIndex: number; stageTotal: number; stageLabel: string }): void
+  (e: 'reparseSubmitted', id: string): void
   (e: 'close'): void
 }>()
 
@@ -510,17 +511,25 @@ async function copySpan(node: SpanNode) {
 }
 
 async function onRetry() {
-  if (!props.knowledgeId) return
+  const id = props.knowledgeId
+  if (!id) return
+  const generation = documentGeneration
   try {
-    await reparseKnowledge(props.knowledgeId)
-    selectedAttempt.value = undefined
-    attemptStatuses.clear()
-    selectedSpanId.value = null
-    autoSelectPending.value = true
-    await fetchSpans()
-  } catch {
-    // ignore
+    await reparseKnowledge(id)
+  } catch (error) {
+    if (isCurrentDocument(id, generation)) {
+      MessagePlugin.error(error instanceof Error ? error.message : t('knowledgeBase.rebuildFailed'))
+    }
+    return
   }
+  if (!isCurrentDocument(id, generation)) return
+  emit('reparseSubmitted', id)
+  invalidateSpansRequest()
+  selectedAttempt.value = undefined
+  attemptStatuses.clear()
+  selectedSpanId.value = null
+  autoSelectPending.value = true
+  await fetchSpans()
 }
 
 async function onManualRefresh() {

@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import type { ModelConfig } from '@/api/model'
 
-import { filterModelsByType } from './modelSelectorFilter.ts'
+import { filterModelsByType, managedModelForType } from './modelSelectorFilter.ts'
 
 const selectorSource = readFileSync(new URL('./ModelSelector.vue', import.meta.url), 'utf8')
 const kbEditorSource = readFileSync(new URL('../views/knowledge/KnowledgeBaseEditorModal.vue', import.meta.url), 'utf8')
@@ -27,6 +27,19 @@ const fixtures: ModelConfig[] = [
   model({ id: 'embed-vision', type: 'Embedding', parameters: { supports_vision: true } }),
   model({ id: 'embed-1', type: 'Embedding' }),
 ]
+
+test('managed image tasks retain their chat binding when the selected model loses vision', () => {
+  const text = model({ id: 'chat', type: 'KnowledgeQA', status: 'active' })
+  const vision = model({ id: 'images', type: 'VLLM', status: 'active' })
+  const current = managedModelForType([text, vision], 'VLLM', 'chat')
+  assert.ok(current)
+  assert.equal(current.id, 'chat')
+  assert.equal(current.status, 'image_unsupported')
+  assert.equal(text.status, 'active')
+  assert.equal(managedModelForType([text, vision], 'VLLM')?.id, 'images')
+  assert.equal(managedModelForType([{ ...text, status: 'unavailable' }], 'VLLM', 'chat')?.status, 'unavailable')
+  assert.equal(managedModelForType([text, vision], 'VLLM', 'unknown'), undefined)
+})
 
 test('VLLM selector includes native VLLM and vision-capable chat models', () => {
   const ids = filterModelsByType(fixtures, 'VLLM').map((m) => m.id)

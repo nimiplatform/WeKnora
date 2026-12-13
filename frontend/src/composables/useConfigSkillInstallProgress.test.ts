@@ -25,8 +25,11 @@ function fixture() {
   const exports: { useConfigSkillInstallProgress?: typeof useConfigSkillInstallProgress } = {}
   runInNewContext(compiled, {
     exports, AbortController,
-    localStorage: { getItem: (key: string) => ({ weknora_token: 'token', weknora_selected_tenant_id: 'tenant' })[key] },
+    localStorage: { getItem: () => null },
     require(name: string) {
+      if (name === '../nimi/account-binding') return {
+        businessStorage: () => ({ getItem: (key: string) => ({ weknora_token: 'token', weknora_selected_tenant_id: 'tenant' })[key] }),
+      }
       if (name === 'vue') return vue
       if (name === './skillInstallProgress') return progress
       if (name === '@/i18n') return { __esModule: true, default: { global: { locale: { value: 'en-US' } } } }

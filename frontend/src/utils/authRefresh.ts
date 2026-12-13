@@ -1,3 +1,4 @@
+import { businessStorage } from '../nimi/account-binding'
 /**
  * Shared access-token refresh used by both axios and the chat SSE client.
  *
@@ -21,6 +22,7 @@ const AUTH_STORAGE_KEYS = [
 ] as const
 
 type AuthSession = {
+  storage: ReturnType<typeof businessStorage>
   generation: number
   accessToken: string | null
   refreshToken: string | null
@@ -43,18 +45,18 @@ export function invalidateAuthRefresh() {
 }
 
 function sameSession(a: AuthSession, b: AuthSession): boolean {
-  return a.generation === b.generation
+  return a.storage === b.storage && a.generation === b.generation
     && a.accessToken === b.accessToken
     && a.refreshToken === b.refreshToken
 }
 
 function assertCurrentSession(session: AuthSession) {
-  if (activeRefresh?.session !== session || session.generation !== sessionGeneration) {
+  if (session.storage !== businessStorage() || activeRefresh?.session !== session || session.generation !== sessionGeneration) {
     throw new AuthSessionChangedError()
   }
   // Storage may have changed in another tab, without running our logout hook.
-  if (localStorage.getItem('weknora_refresh_token') !== session.refreshToken
-    || localStorage.getItem('weknora_token') !== session.accessToken) {
+  if (businessStorage().getItem('weknora_refresh_token') !== session.refreshToken
+    || businessStorage().getItem('weknora_token') !== session.accessToken) {
     throw new AuthSessionChangedError()
   }
 }
@@ -108,7 +110,7 @@ export function clearAuthStorage() {
   invalidateAuthRefresh()
   for (const key of AUTH_STORAGE_KEYS) {
     try {
-      localStorage.removeItem(key)
+      businessStorage().removeItem(key)
     } catch {
       // Storage may be unavailable. Still attempt the remaining keys and
       // allow callers to reject waiting requests and redirect to login.
@@ -141,9 +143,10 @@ export async function refreshAccessTokenShared(
   let session: AuthSession
   try {
     session = {
+      storage: businessStorage(),
       generation: sessionGeneration,
-      accessToken: localStorage.getItem('weknora_token'),
-      refreshToken: localStorage.getItem('weknora_refresh_token'),
+      accessToken: businessStorage().getItem('weknora_token'),
+      refreshToken: businessStorage().getItem('weknora_refresh_token'),
     }
   } catch (error) {
     forceReloginRedirect()
@@ -169,12 +172,12 @@ export async function refreshAccessTokenShared(
 
       const { token, refreshToken: newRefreshToken } = response.data
       committing = true
-      localStorage.setItem('weknora_token', token)
-      if (newRefreshToken) localStorage.setItem('weknora_refresh_token', newRefreshToken)
+      businessStorage().setItem('weknora_token', token)
+      if (newRefreshToken) businessStorage().setItem('weknora_refresh_token', newRefreshToken)
       return token
     } catch (error) {
       if (error instanceof AuthSessionChangedError) throw error
-      if (activeRefresh?.session !== session || session.generation !== sessionGeneration) {
+      if (session.storage !== businessStorage() || activeRefresh?.session !== session || session.generation !== sessionGeneration) {
         throw new AuthSessionChangedError()
       }
       if (!committing) {

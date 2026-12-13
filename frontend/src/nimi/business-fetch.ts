@@ -1,5 +1,6 @@
 import type { NimiShellElement } from '@nimiplatform/app-shell'
 import { shallowRef } from 'vue'
+import { admittedWebView, businessStorage, businessViewSignal, setBusinessView } from './account-binding'
 
 const API_V1_PREFIX = '/api/v1/'
 const TUNNEL_API_PREFIX = '/api/knowledge/'
@@ -105,37 +106,56 @@ const message = (en: string, zh: string) =>
 export const workspaceOnline = shallowRef(true)
 
 export function enableWebWorkspace() {
+  setBusinessView(null)
   webWorkspaceEnabled = true
   workspaceOnline.value = false
 }
 
 export function disableWebWorkspaceForTests() {
+  setBusinessView(undefined)
   webWorkspaceEnabled = false
   activeShell = undefined
   workspaceOnline.value = true
+}
+
+function updateWorkspaceStatus(shell: NimiShellElement) {
+  const runtime = shell.snapshot.runtime
+  const tunnelState = shell.tunnelStatus?.state
+  const view = admittedWebView(shell.snapshot)
+  workspaceOnline.value = !!view && !!businessViewSignal(view) && runtime.status === 'connected' && (!tunnelState || tunnelState === 'ready')
 }
 
 export function useWebShell(shell: NimiShellElement) {
   webWorkspaceEnabled = true
   activeShell = shell
   const update = () => {
-    const runtime = shell.snapshot.runtime
-    const tunnelState = shell.tunnelStatus?.state
-    workspaceOnline.value =
-      runtime.status === 'connected' && (!tunnelState || tunnelState === 'ready')
+    setBusinessView(admittedWebView(shell.snapshot))
+    updateWorkspaceStatus(shell)
+  }
+  const checkTunnel = () => updateWorkspaceStatus(shell)
+  const revoke = () => {
+    setBusinessView(null)
+    workspaceOnline.value = false
   }
   update()
+  shell.ownerDocument?.defaultView?.addEventListener('focus', checkTunnel)
+  shell.ownerDocument?.addEventListener('pointerdown', checkTunnel, true)
+  shell.ownerDocument?.addEventListener('keydown', checkTunnel, true)
   shell.addEventListener('nimi:scope-change', update)
   shell.addEventListener('nimi:state-change', update)
   shell.addEventListener('nimi:disconnected', update)
-  shell.addEventListener('nimi:revoked', update)
+  shell.addEventListener('nimi:revoked', revoke)
   return () => {
+    shell.ownerDocument?.defaultView?.removeEventListener('focus', checkTunnel)
+    shell.ownerDocument?.removeEventListener('pointerdown', checkTunnel, true)
+    shell.ownerDocument?.removeEventListener('keydown', checkTunnel, true)
     shell.removeEventListener('nimi:scope-change', update)
     shell.removeEventListener('nimi:state-change', update)
     shell.removeEventListener('nimi:disconnected', update)
-    shell.removeEventListener('nimi:revoked', update)
+    shell.removeEventListener('nimi:revoked', revoke)
     if (activeShell === shell) {
       activeShell = undefined
+      revoke()
     }
   }
 }
@@ -145,6 +165,7 @@ export function usesWebWorkspace() {
 }
 
 export async function connectWebWorkspace(): Promise<void> {
+  if (activeShell) updateWorkspaceStatus(activeShell)
   const runtime = activeShell?.snapshot.runtime
   if (runtime?.status !== 'connected') {
     throw new Error(
@@ -160,7 +181,7 @@ export async function connectWebWorkspace(): Promise<void> {
       ),
     )
   }
-  if (tunnelStatus?.state === 'unavailable' || tunnelStatus?.state === 'wake-failed') {
+  if (tunnelStatus && tunnelStatus.state !== 'ready') {
     throw new Error(
       tunnelStatus.message ||
         message(
@@ -195,6 +216,7 @@ export async function businessFetch(
 ): Promise<Response> {
   if (!webWorkspaceEnabled) return fetch(input, init)
 
+  if (activeShell) updateWorkspaceStatus(activeShell)
   const rewrittenPath = rewriteWebTunnelUrl(input)
   if (!rewrittenPath) return fetch(input, init)
 
@@ -229,10 +251,22 @@ export async function businessFetch(
   // DC2 strips `Authorization` strictly per AD-04 / 3A. Carry WeKnora's
   // business-account Bearer JWT in an app-scoped header that the PC tunnel
   // forwarder validates and maps to loopback Go auth.
+  const runtime = activeShell?.snapshot.runtime
+  const view = activeShell && admittedWebView(activeShell.snapshot)
+  const lifetime = view && businessViewSignal(view)
+  if (!lifetime || runtime?.status !== 'connected') {
+    throw new DOMException('Workspace disconnected', 'AbortError')
+  }
+  const requestSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+  const signal = AbortSignal.any([runtime.scope.signal, lifetime, ...(requestSignal ? [requestSignal] : [])])
+  signal.throwIfAborted()
+  headers.delete(WEKNORA_AUTH_HEADER)
   const authHeader = headers.get('authorization')?.trim()
   if (authHeader) {
     headers.delete('authorization')
     if (/^Bearer\s+\S+$/u.test(authHeader)) {
+      const token = businessStorage().getItem('weknora_token')
+      if (!token || authHeader !== `Bearer ${token}`) throw new DOMException('Business session changed', 'AbortError')
       headers.set(WEKNORA_AUTH_HEADER, authHeader)
     }
   }
@@ -246,11 +280,12 @@ export async function businessFetch(
         : hasBody && input.body !== null
           ? await input.arrayBuffer()
           : undefined
+    signal.throwIfAborted()
     return fetch(rewrittenPath, {
       method,
       headers,
       ...(body !== undefined ? { body } : {}),
-      signal: init?.signal ?? input.signal,
+      signal,
       cache: init?.cache ?? input.cache,
       redirect: init?.redirect ?? input.redirect,
       mode: 'same-origin',
@@ -261,6 +296,7 @@ export async function businessFetch(
   return fetch(rewrittenPath, {
     ...init,
     headers,
+    signal,
     mode: 'same-origin',
     credentials: 'omit',
   })

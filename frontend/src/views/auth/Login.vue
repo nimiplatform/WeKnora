@@ -337,6 +337,7 @@
 </template>
 
 <script setup lang="ts">
+import { businessSessionStorage, businessStorage } from '../../nimi/account-binding'
 import { ref, reactive, nextTick, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -644,7 +645,7 @@ const handleOIDCLogin = async () => {
 
     // 跳转 IdP 会丢失 URL 中的 token，暂存到 sessionStorage，回调后由 App.vue 兑换。
     if (inviteToken.value) {
-      sessionStorage.setItem('weknora_pending_invite_token', inviteToken.value)
+      businessSessionStorage().setItem('weknora_pending_invite_token', inviteToken.value)
     }
     window.location.href = authorizationURL
   } catch (error: any) {
@@ -818,7 +819,7 @@ onMounted(async () => {
     return
   }
 
-  localStorage.removeItem('weknora_auto_setup_failed')
+  businessStorage().removeItem('weknora_auto_setup_failed')
   try {
     const response = await autoSetup()
     if (response.success) {

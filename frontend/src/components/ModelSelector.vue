@@ -1,6 +1,20 @@
 <template>
   <div class="model-selector">
-    <t-select
+    <div v-if="nimiCarrier" class="managed-model">
+      <span>{{ managedModel ? modelDisplayName(managedModel) : placeholderText }}</span>
+      <span v-if="!loading && managedModel?.status !== 'active'" role="status">
+        {{ $t(managedModel?.status === 'image_unsupported' ? 'model.imageUnsupported' : 'model.unavailableInCenter') }}
+      </span>
+      <t-button v-if="managedModel?.status === 'active' && managedModel.id && !selectedModelId"
+        size="small" variant="outline" :disabled="disabled" @click="emit('update:selectedModelId', managedModel.id)">
+        {{ $t('model.useCurrent') }}
+      </t-button>
+      <t-button v-if="selectedModelId && clearable" size="small" variant="text" :disabled="disabled"
+        @click="emit('update:selectedModelId', '')">{{ $t('common.clear') }}</t-button>
+      <t-button size="small" variant="text" theme="primary" :disabled="disabled"
+        @click="ui.openSettings('models', modelType)">{{ $t('model.changeInCenter') }}</t-button>
+    </div>
+    <t-select v-else
       :value="selectedModelId"
       @change="handleModelChange"
       :placeholder="placeholderText"
@@ -51,7 +65,7 @@
       >
         <div class="model-option add">
           <t-icon name="add" class="add-icon" />
-          <span class="model-name">{{ $t(nimiCarrier ? 'modelSettings.debug.groupModel' : 'model.addModelInSettings') }}</span>
+          <span class="model-name">{{ $t('model.addModelInSettings') }}</span>
         </div>
       </t-option>
     </t-select>
@@ -61,10 +75,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { type ModelConfig } from '@/api/model'
+import { useUIStore } from '@/stores/ui'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
-import { filterModelsByType } from './modelSelectorFilter'
+import { filterModelsByType, managedModelForType } from './modelSelectorFilter'
 import { isDefaultModelForType } from '@/utils/modelDefaults'
 import {
   formatContextWindow,
@@ -100,7 +115,10 @@ const models = ref<ModelConfig[]>([])
 const loading = ref(false)
 const { t } = useI18n()
 const chatResources = useChatResourcesStore()
+const ui = useUIStore()
 const nimiCarrier = typeof __NIMI_WEKNORA_CARRIER__ === 'string'
+
+const managedModel = computed(() => managedModelForType(chatResources.allModels, props.modelType, props.selectedModelId))
 
 const placeholderText = computed(() => {
   return props.placeholder || t('model.selectModelPlaceholder')
@@ -137,7 +155,7 @@ const selectedModel = computed(() => {
 
 // 加载模型列表（仅在未提供 allModels 时调用）
 const loadModels = async () => {
-  if (props.allModels) {
+  if (!nimiCarrier && props.allModels) {
     return
   }
 
@@ -171,7 +189,7 @@ defineExpose({
 
 onMounted(() => {
   // 只有在没有提供 allModels 时才加载
-  if (!props.allModels) {
+  if (nimiCarrier || !props.allModels) {
     loadModels()
   }
 })
@@ -180,6 +198,14 @@ onMounted(() => {
 <style lang="less" scoped>
 .model-selector {
   width: 100%;
+}
+
+.managed-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  [role='status'] { color: var(--td-warning-color); }
 }
 
 .model-option {

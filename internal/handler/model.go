@@ -287,26 +287,48 @@ func (h *ModelHandler) ListModels(c *gin.Context) {
 
 	rows := dto.NewModelResponses(ctx, models)
 	if nimihost.Enabled {
-		var config map[string]struct{ Ready, Images bool }
+		var config map[string]nimiModelStatus
 		if err := nimihost.Call(ctx, "knowledge.config", struct{}{}, &config); err != nil {
 			c.Error(errors.NewServiceUnavailableError(err.Error()))
 			return
 		}
-		slots := map[types.ModelType]string{types.ModelTypeKnowledgeQA: "text.generate", types.ModelTypeVLLM: "text.generate", types.ModelTypeEmbedding: "text.embed", types.ModelTypeRerank: "text.rerank", types.ModelTypeASR: "audio.transcribe"}
-		for _, row := range rows {
-			slot := config[slots[row.Type]]
-			inputs := []string{"text"}
-			if row.Type == types.ModelTypeASR {
-				inputs = []string{"audio"}
-			}
-			if slot.Images {
-				inputs = append(inputs, "image")
-			}
-			row.Capabilities = &modelruntime.Capabilities{Provider: "nimi", Input: inputs}
-			row.Parameters.SupportsVision = slot.Images
-		}
+		applyNimiModelStatus(rows, config)
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": rows})
+}
+
+type nimiModelStatus struct {
+	Ready  bool `json:"ready"`
+	Images bool `json:"images"`
+}
+
+// Keep stored aliases intact. Availability belongs to this request's Nimi session.
+func applyNimiModelStatus(rows []*dto.ModelResponse, config map[string]nimiModelStatus) {
+	slots := map[types.ModelType]string{
+		types.ModelTypeKnowledgeQA: "text.generate",
+		types.ModelTypeVLLM:        "text.generate",
+		types.ModelTypeEmbedding:   "text.embed",
+		types.ModelTypeRerank:      "text.rerank",
+		types.ModelTypeASR:         "audio.transcribe",
+	}
+	for _, row := range rows {
+		slot := config[slots[row.Type]]
+		row.Parameters.SupportsVision = slot.Ready && slot.Images
+		row.Capabilities = &modelruntime.Capabilities{Provider: "nimi"}
+		switch {
+		case !slot.Ready:
+			row.Status = "unavailable"
+		case row.Type == types.ModelTypeVLLM && !slot.Images:
+			row.Status = "image_unsupported"
+		case row.Type == types.ModelTypeASR:
+			row.Capabilities.Input = []string{"audio"}
+		default:
+			row.Capabilities.Input = []string{"text"}
+			if slot.Images {
+				row.Capabilities.Input = append(row.Capabilities.Input, "image")
+			}
+		}
+	}
 }
 
 const modelDebugMaxInputBytes = 64 * 1024

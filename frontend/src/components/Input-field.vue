@@ -1289,6 +1289,8 @@ const composerModel = computed(() => {
   if (!props.embeddedMode) return selectedModel.value;
   return embeddedPickedModel.value || embeddedDefaultModel.value;
 });
+const managedModelUnavailable = computed(() => nimiCarrier &&
+  (composerModel.value ?? availableModels.value[0])?.status === 'unavailable');
 const composerModelId = computed(() => {
   if (!props.embeddedMode) return selectedModelId.value;
   return composerModel.value?.id || '';
@@ -1318,6 +1320,7 @@ watch([selectedModel, reasoningLevels, () => settingsStore.reasoningEffortOverri
 
 // 模型展示名：本空间列表中有则用名称；若为共享智能体且其 model_id 不在本空间列表中则显示“共享智能体配置的模型”
 const selectedModelDisplayName = computed(() => {
+  if (managedModelUnavailable.value) return t('model.unavailableInCenter');
   if (composerModel.value) return modelDisplayName(composerModel.value);
   if (!selectedModelId.value || props.embeddedMode) return t('input.notConfigured');
   const isSharedAgent = !!settingsStore.selectedAgentSourceTenantId;
@@ -1327,6 +1330,7 @@ const selectedModelDisplayName = computed(() => {
 });
 
 const modelTriggerTooltip = computed(() => {
+  if (nimiCarrier) return t('model.changeInCenter');
   if (isModelLockedByAgent.value) return t('input.modelLockedByAgent');
   if (followsDefaultModel.value) return t('input.modelAutoHint');
   return '';
@@ -2093,6 +2097,7 @@ const toggleModelSelector = () => {
   showMention.value = false;
   showAgentModeSelector.value = false;
 
+  if (nimiCarrier) return handleGoToConversationModels();
   showModelSelector.value = !showModelSelector.value;
   if (showModelSelector.value) {
     if (!availableModels.value.length) {
@@ -2291,6 +2296,10 @@ const createSession = async (
   options: SendMessageOptions = {},
 ) => {
   if (props.composerLocked || !workspaceOnline.value) {
+    return;
+  }
+  if (!props.isReplying && managedModelUnavailable.value) {
+    handleGoToConversationModels();
     return;
   }
   if (!val.trim()) {
@@ -3229,7 +3238,8 @@ defineExpose({
           <!-- 模型显示 -->
           <t-tooltip :content="modelTriggerTooltip" :disabled="!modelTriggerTooltip">
             <div class="model-display" :class="{ 'agent-controlled': isModelLockedByAgent }">
-              <div ref="modelButtonRef" class="model-selector-trigger" @click.stop="toggleModelSelector">
+              <div ref="modelButtonRef" class="model-selector-trigger" role="button" tabindex="0"
+                @keydown.enter.prevent="toggleModelSelector" @keydown.space.prevent="toggleModelSelector" @click.stop="toggleModelSelector">
                 <span class="model-selector-name">
                   {{ selectedModelDisplayName }}
                 </span>
@@ -3286,7 +3296,7 @@ defineExpose({
                 <span>{{ $t('conversationSettings.models.chatGroupLabel') }}</span>
                 <button class="model-selector-add" type="button" @click="handleModelChange('__add_model__')">
                   <span class="add-icon">+</span>
-                  <span class="add-text">{{ $t(nimiCarrier ? 'modelSettings.debug.groupModel' : 'input.addModel') }}</span>
+                  <span class="add-text">{{ $t('input.addModel') }}</span>
                 </button>
               </div>
               <div class="model-selector-content">

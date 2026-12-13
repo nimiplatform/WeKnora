@@ -221,10 +221,12 @@ export function initI18n(): Promise<SupportedMainLocale> {
 watch(
   () => i18n.global.locale.value,
   (next) => {
+    if (next && typeof document !== 'undefined' && !isEmbedSurface()) document.documentElement.lang = next
     if (next && !isEmbedSurface()) {
       void loadLocaleMessages(next).catch(() => {})
     }
   },
+  { immediate: true },
 )
 
 if (typeof window !== 'undefined' && !isEmbedSurface()) {

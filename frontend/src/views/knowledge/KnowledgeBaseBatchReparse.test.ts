@@ -154,6 +154,24 @@ test('批量重建保留已加载的文档、页码、总数和加载状态，�
   assert.equal(f.hook.getKnowled.mock.callCount(), 0)
 })
 
+test('从处理详情重新解析后，列表更新原有失败行并保留页码和其他行', async t => {
+  const f = await setup(t, [row('doc', 'failed'), row('other')])
+  f.vm.page = 3
+  f.vm.trackSubmittedReparse(['doc'])
+  await flush()
+  assert.equal(f.hook.cardList.value[0].parse_status, 'pending')
+  await advance(t, 3000)
+  assert.deepEqual(f.queries[0]!.ids, ['doc'])
+  await f.respond(0, [row('doc', 'processing')])
+  await advance(t, 3000)
+  await f.respond(1, [row('doc', 'completed', 'new summary')])
+  assert.equal(f.hook.cardList.value[0].parse_status, 'completed')
+  assert.equal(f.hook.cardList.value[0].description, 'new summary')
+  assert.equal(f.hook.cardList.value[1].description, 'original')
+  assert.equal(f.vm.page, 3)
+  assert.equal(f.hook.getKnowled.mock.callCount(), 0)
+})
+
 test('状态请求未返回时，文档属性变化不会再发起一次查询', async t => {
   const f = await setup(t, [row('doc', 'processing')])
   await advance(t, 1500)

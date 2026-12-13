@@ -1537,7 +1537,7 @@ export default {
       label: 'Enable audio speech recognition',
       desc: 'When enabled, audio can be uploaded to the knowledge base; speech is transcribed to text for parsing and retrieval.',
       modelLabel: 'ASR Model',
-      modelDescription: 'Speech-to-text model for audio (e.g. OpenAI Whisper)',
+      modelDescription: 'Transcribes speech so you can search the recording by its contents.',
       modelPlaceholder: 'Select an ASR model',
       languageLabel: 'Audio language hint',
       languageDescription: 'Optional. A primary language hint can improve some ASR models; leave empty for auto-detection.',

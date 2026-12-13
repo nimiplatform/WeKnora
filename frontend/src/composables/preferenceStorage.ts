@@ -1,3 +1,4 @@
+import { businessStorage } from '../nimi/account-binding'
 /**
  * Shared localStorage utilities for per-user UI preferences (theme, fonts).
  *
@@ -24,7 +25,7 @@ const PREFERENCE_SUFFIXES = [
 
 export function readUserId(): string {
   try {
-    const raw = localStorage.getItem('weknora_user')
+    const raw = businessStorage().getItem('weknora_user')
     if (!raw) return 'anon'
     const parsed = JSON.parse(raw)
     return parsed?.id ? String(parsed.id) : 'anon'
@@ -35,7 +36,7 @@ export function readUserId(): string {
 
 export function safeGetItem(key: string): string | null {
   try {
-    return localStorage.getItem(key)
+    return businessStorage().getItem(key)
   } catch {
     return null
   }
@@ -43,7 +44,7 @@ export function safeGetItem(key: string): string | null {
 
 export function safeSetItem(key: string, value: string): void {
   try {
-    localStorage.setItem(key, value)
+    businessStorage().setItem(key, value)
   } catch (err) {
     // Quota exceeded, disabled storage, private mode — surface in DevTools
     // so the issue is at least diagnosable, but don't break the UI.
@@ -53,7 +54,7 @@ export function safeSetItem(key: string, value: string): void {
 
 export function safeRemoveItem(key: string): void {
   try {
-    localStorage.removeItem(key)
+    businessStorage().removeItem(key)
   } catch {
     // Same conditions as setItem; silent best-effort.
   }

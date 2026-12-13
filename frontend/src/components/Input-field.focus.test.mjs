@@ -38,6 +38,7 @@ for (const mode of ['normal', 'embedded', 'after', 'inject']) {
     }
     const context = {
       workspaceOnline: { value: true },
+      managedModelUnavailable: { value: false },
       props: { isReplying: ['after', 'inject'].includes(mode), canSteer: true, embeddedMode: mode === 'embedded' },
       uploadedAttachments: { value: [] }, uploadedImages: { value: [] },
       allSelectedItems: { value: [] }, selectedModelId: { value: 'model' },
@@ -65,6 +66,23 @@ for (const mode of ['normal', 'embedded', 'after', 'inject']) {
     assert.deepEqual(effects.at(-1), ['focus', true])
   })
 }
+
+test('an unavailable managed chat model opens its settings without discarding the prompt or attachments', async () => {
+  const effects = []
+  const draft = { text: 'Which chapter?', uploads: ['note.pdf'] }
+  const send = vm.runInNewContext(ts.transpile(`${sendCode}\ncreateSession`), {
+    workspaceOnline: { value: true },
+    managedModelUnavailable: { value: true },
+    props: { isReplying: false },
+    handleGoToConversationModels: () => effects.push('settings'),
+    emit: () => effects.push('send'),
+    clearvalue: () => { draft.text = '' },
+    clearPendingUploads: () => { draft.uploads = [] },
+  })
+  await send(draft.text)
+  assert.deepEqual(effects, ['settings'])
+  assert.deepEqual(draft, { text: 'Which chapter?', uploads: ['note.pdf'] })
+})
 
 test('a queued focus does not focus a textarea removed during navigation', async () => {
   let resolveTick, connected = true, focused = false

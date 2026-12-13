@@ -248,7 +248,7 @@ export default {
       label: '오디오 음성 인식 사용',
       desc: '활성화하면 오디오를 지식베이스에 업로드할 수 있으며, 음성이 텍스트로 전사되어 파싱·검색에 사용됩니다',
       modelLabel: 'ASR 모델',
-      modelDescription: '오디오의 음성을 텍스트로 전사하는 모델 (예: OpenAI Whisper)',
+      modelDescription: '녹음 내용을 검색할 수 있도록 음성을 텍스트로 변환합니다.',
       modelPlaceholder: 'ASR 모델을 선택해주세요',
       languageLabel: '오디오 언어 힌트',
       languageDescription: '선택 사항입니다. 기본 언어를 지정하면 일부 ASR 모델의 인식이 향상되며, 비워 두면 자동 감지합니다.',

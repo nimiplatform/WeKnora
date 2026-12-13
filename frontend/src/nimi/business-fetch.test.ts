@@ -1,12 +1,106 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { businessSessionStorage, businessStorage } from './account-binding'
+import { AuthSessionChangedError, refreshAccessTokenShared } from '../utils/authRefresh'
 import {
   businessFetch,
+  connectWebWorkspace,
+  useWebShell,
+  workspaceOnline,
   disableWebWorkspaceForTests,
   enableWebWorkspace,
   rewriteWebTunnelUrl,
   usesWebWorkspace,
 } from './business-fetch'
+
+function webShell() {
+  return Object.assign(new EventTarget(), {
+    ownerDocument: Object.assign(new EventTarget(), { defaultView: new EventTarget() }),
+    snapshot: {
+      identity: { status: 'signed-in', viewKey: 'identity-1' },
+      webView: { viewKey: 'first-pc' },
+      runtime: { status: 'connected', scope: { signal: new AbortController().signal } },
+      pendingRevocation: false,
+    },
+    tunnelStatus: { state: 'ready' },
+  })
+}
+
+test('only one admitted Web view can access business credentials, tenant and library state', async (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('browser storage accessed') } })
+  t.after(() => {
+    disableWebWorkspaceForTests()
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+  enableWebWorkspace()
+  assert.equal(businessStorage().getItem('weknora_token'), null)
+  const shell = webShell()
+  const release = useWebShell(shell as unknown as Parameters<typeof useWebShell>[0])
+  const first = businessStorage()
+  const keys = ['weknora_user', 'weknora_token', 'weknora_refresh_token', 'weknora_knowledge_bases', 'weknora_current_kb', 'weknora_selected_tenant_id', 'WeKnora_settings']
+  for (const key of keys) first.setItem(key, 'first')
+  businessSessionStorage().setItem('weknora_lite_last_path', 'first-library')
+  shell.snapshot.runtime.status = 'recovering'
+  shell.dispatchEvent(new Event('nimi:scope-change'))
+  assert.equal(workspaceOnline.value, false)
+  shell.snapshot.runtime.status = 'connected'
+  shell.dispatchEvent(new Event('nimi:scope-change'))
+  assert.equal(businessStorage(), first)
+  assert.equal(first.getItem('weknora_user'), 'first')
+  let finishRefresh!: (value: { success: true; data: { token: string; refreshToken: string } }) => void
+  const pending = refreshAccessTokenShared({ refresh: () => new Promise(resolve => { finishRefresh = resolve }) })
+  await Promise.resolve()
+  shell.snapshot.webView.viewKey = 'second-pc'
+  shell.dispatchEvent(new Event('nimi:scope-change'))
+  first.setItem('weknora_token', 'late')
+  finishRefresh({ success: true, data: { token: 'late', refreshToken: 'late' } })
+  await assert.rejects(pending, AuthSessionChangedError)
+  for (const key of keys) {
+    assert.equal(first.getItem(key), null)
+    assert.equal(businessStorage().getItem(key), null)
+  }
+  assert.equal(businessSessionStorage().getItem('weknora_lite_last_path'), null)
+  businessStorage().setItem('weknora_token', 'second')
+  shell.snapshot.identity.viewKey = 'identity-2'
+  shell.dispatchEvent(new Event('nimi:state-change'))
+  assert.equal(businessStorage().getItem('weknora_token'), null)
+  businessStorage().setItem('weknora_token', 'third')
+  shell.dispatchEvent(new Event('nimi:revoked'))
+  assert.equal(businessStorage().getItem('weknora_token'), null)
+  assert.equal(workspaceOnline.value, false)
+  release()
+})
+
+test('opening the workspace again reads a newly awakened tunnel without reconnecting the account', async (t) => {
+  const shell = webShell()
+  shell.tunnelStatus.state = 'app-not-running'
+  const release = useWebShell(shell as unknown as Parameters<typeof useWebShell>[0])
+  t.after(disableWebWorkspaceForTests)
+  assert.equal(workspaceOnline.value, false)
+  await assert.rejects(connectWebWorkspace())
+  shell.tunnelStatus.state = 'waking'
+  await assert.rejects(connectWebWorkspace())
+  shell.tunnelStatus.state = 'ready'
+  shell.ownerDocument.defaultView.dispatchEvent(new Event('focus'))
+  assert.equal(workspaceOnline.value, true)
+  shell.tunnelStatus.state = 'waking'
+  shell.ownerDocument.dispatchEvent(new Event('pointerdown'))
+  assert.equal(workspaceOnline.value, false)
+  shell.tunnelStatus.state = 'ready'
+  shell.ownerDocument.dispatchEvent(new Event('keydown'))
+  assert.equal(workspaceOnline.value, true)
+  await connectWebWorkspace()
+  assert.equal(workspaceOnline.value, true)
+  shell.snapshot.runtime.status = 'disconnected'
+  shell.dispatchEvent(new Event('nimi:state-change'))
+  assert.equal(workspaceOnline.value, false)
+  release()
+  shell.snapshot.runtime.status = 'connected'
+  shell.dispatchEvent(new Event('nimi:state-change'))
+  assert.equal(workspaceOnline.value, false)
+})
 
 test('rewriteWebTunnelUrl rewrites same-origin /api/v1/ paths to /api/knowledge/ only', () => {
   assert.equal(
@@ -68,6 +162,9 @@ test('businessFetch rewrites /api/v1/ to /api/knowledge/, moves Bearer token to 
     ],
   }
   enableWebWorkspace()
+  const shell = webShell()
+  const release = useWebShell(shell as unknown as Parameters<typeof useWebShell>[0])
+  businessStorage().setItem('weknora_token', 'web-user-jwt')
 
   const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -89,6 +186,7 @@ test('businessFetch rewrites /api/v1/ to /api/knowledge/, moves Bearer token to 
     } else {
       g.__NIMI_SHELL_PRELOAD_BRIDGE__ = originalBridge
     }
+    release()
     disableWebWorkspaceForTests()
   })
 
@@ -113,6 +211,15 @@ test('businessFetch rewrites /api/v1/ to /api/knowledge/, moves Bearer token to 
   assert.equal(sseHeaders.get('x-weknora-auth'), 'Bearer web-user-jwt')
   assert.equal(sseHeaders.get('x-tenant-id'), '42')
   assert.equal(calls[0].init?.credentials, 'omit')
+
+  shell.snapshot.webView.viewKey = 'second-pc'
+  shell.dispatchEvent(new Event('nimi:scope-change'))
+  assert.equal(calls[0].init?.signal?.aborted, true)
+  await assert.rejects(businessFetch('/api/v1/knowledge-bases', {
+    headers: { Authorization: 'Bearer web-user-jwt' },
+  }), { name: 'AbortError' })
+  assert.equal(calls.length, 1)
+  businessStorage().setItem('weknora_token', 'axios-jwt')
 
   // 2. Axios fetch-adapter style (Request object)
   const axiosReq = new Request('https://weknora.localhost:4519/api/v1/knowledge-bases?creator=mine', {
