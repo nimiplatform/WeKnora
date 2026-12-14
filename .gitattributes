@@ -25,3 +25,4 @@ LICENSE -text
 NIMI_APP.md text eol=lf
 NIMI_APP.*.md text eol=lf
 RELEASE_NOTES.md text eol=lf
+third_party/anydoc-go/include/anydoc.h text eol=lf

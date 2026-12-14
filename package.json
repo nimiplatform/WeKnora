@@ -1,6 +1,6 @@
 {
   "name": "weknora-nimi",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.js",
@@ -41,7 +41,7 @@
     "pack": "nimi-app pack",
     "build": "vite build frontend --config vite.desktop.config.ts",
     "build:electron": "tsc -p tsconfig.electron.json && node scripts/bundle-electron-preload.mjs",
-    "build:electron:production": "node scripts/clean-electron-production.mjs && pnpm run build && pnpm run build:service && pnpm run build:electron && node scripts/package-electron-production.mjs",
+    "build:electron:production": "node scripts/clean-electron-production.mjs && pnpm run build && pnpm run build:service && pnpm run build:electron && node scripts/package-electron-production.mjs && git status --porcelain",
     "postinstall": "install-electron --no",
     "dev:web": "nimi-app dev --platform web",
     "dev:web-renderer": "vite frontend --config vite.web.config.ts",
