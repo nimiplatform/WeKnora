@@ -1,4 +1,4 @@
-# WeKnora 0.9.2 for Nimi
+# WeKnora 0.9.3 for Nimi
 
 - Choose models by task in Nimi Center while keeping your WeKnora workspace account separate.
 - Track accepted parsing jobs without reloading the page.
