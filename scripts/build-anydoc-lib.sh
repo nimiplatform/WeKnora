@@ -141,6 +141,17 @@ cargo build --release --locked --manifest-path "$crate_dir/Cargo.toml" --target 
 # resolves to that day.
 strip_llvm_lto_sections() {
   local lib="$1"
+  if [[ $target == x86_64-pc-windows-gnu ]]; then
+    # MinGW emits COFF, which readelf cannot inspect. GNU objcopy also
+    # rejects the empty split-debug members bundled with the Rust stdlib.
+    local debug_members
+    mapfile -t debug_members < <(ar t "$lib" | tr -d '\r' | grep '\.dwo$')
+    if (( ${#debug_members[@]} )); then
+      ar d "$lib" "${debug_members[@]}"
+    fi
+    objcopy --remove-section=.llvmbc --remove-section=.llvmcmd "$lib"
+    return
+  fi
   command -v readelf >/dev/null 2>&1 && command -v objcopy >/dev/null 2>&1 || return 0
   local sections section
   sections=$(readelf -S "$lib" 2>/dev/null | grep -oE '\.llvm[a-zA-Z0-9_]+' | sort -u || true)
