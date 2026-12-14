@@ -141,6 +141,13 @@ cargo build --release --locked --manifest-path "$crate_dir/Cargo.toml" --target 
 # resolves to that day.
 strip_llvm_lto_sections() {
   local lib="$1"
+  if [[ $target == *-apple-darwin ]]; then
+    # Mach-O embeds bitcode and compiler flags in the __LLVM segment.
+    local objcopy
+    objcopy="$(dirname "$(rustc --print target-libdir)")/bin/rust-objcopy"
+    "$objcopy" --wildcard --remove-section='__LLVM,*' "$lib"
+    return
+  fi
   if [[ $target == x86_64-pc-windows-gnu ]]; then
     # MinGW emits COFF, which readelf cannot inspect. GNU objcopy also
     # rejects the empty split-debug members bundled with the Rust stdlib.
