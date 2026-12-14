@@ -22,3 +22,6 @@ docs/swagger.yaml text eol=lf linguist-generated=true
 patches/browserskill/*.patch whitespace=-blank-at-eol
 
 LICENSE -text
+NIMI_APP.md text eol=lf
+NIMI_APP.*.md text eol=lf
+RELEASE_NOTES.md text eol=lf

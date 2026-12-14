@@ -1,3 +1,9 @@
 # WeKnora 0.9.1 for Nimi
 
+- Choose models by task in Nimi Center while keeping your WeKnora workspace account separate.
+- Track accepted parsing jobs without reloading the page.
+- Read recording instructions in the selected workspace language.
+
+The desktop package uses the Go reader and anydoc for supported files. The separate Python DocReader used in development is not bundled. For a PDF that requires that reader, select anydoc for text extraction or import the text as a note. Scanned pages and layout may be lost.
+
 Images and recordings now upload as streams. Canceling the task also cancels an active media upload. For speech recognition, WeKnora prepares a WAV copy and keeps the original recording.

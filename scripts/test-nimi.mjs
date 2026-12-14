@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { env } from './nimi-go-env.mjs'
 
 const checks = [
   ['go', ['test', '-race', '-tags', 'nimi', './internal/nimihost']],
@@ -9,6 +10,7 @@ const checks = [
 ]
 for (const [command, args] of checks) {
   const result = spawnSync(command, args, {
+    env,
     stdio: 'inherit',
     shell: process.platform === 'win32' && command === 'pnpm',
   })
