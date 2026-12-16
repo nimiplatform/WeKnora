@@ -144,7 +144,17 @@ strip_llvm_lto_sections() {
   if [[ $target == *-apple-darwin ]]; then
     # Mach-O embeds bitcode and compiler flags in the __LLVM segment.
     local objcopy
-    objcopy="$(dirname "$(rustc --print target-libdir)")/bin/rust-objcopy"
+    objcopy=${OBJCOPY:-llvm-objcopy}
+    if ! command -v "$objcopy" >/dev/null && command -v brew >/dev/null; then
+      # Hosted macOS installs LLVM as a keg-only Homebrew formula.
+      local candidate
+      for candidate in "$(brew --prefix)"/opt/llvm*/bin/llvm-objcopy; do
+        if [[ -x "$candidate" ]]; then
+          objcopy=$candidate
+          break
+        fi
+      done
+    fi
     "$objcopy" --wildcard --remove-section='__LLVM,*' "$lib"
     return
   fi
