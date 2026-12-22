@@ -535,8 +535,8 @@ const voiceInput = useVoiceInput({
       locale: locale.value,
     }
     : null,
-  transcribe: async (wav, target) => {
-    const res = await transcribeVoice(wav, target.agentId, target.agentSourceTenantId, target.locale);
+  transcribe: async (wav, target, signal) => {
+    const res = await transcribeVoice(wav, target.agentId, target.agentSourceTenantId, target.locale, signal);
     return res?.data?.text ?? '';
   },
   onText: insertVoiceText,
@@ -554,7 +554,7 @@ const voiceElapsedText = computed(() => {
 });
 
 const startVoiceInput = () => {
-  if (!showVoiceButton.value || voiceState.value !== 'idle') return;
+  if (!showVoiceButton.value || !workspaceOnline.value || voiceState.value !== 'idle') return;
   const textarea = getTextareaEl();
   voiceInsertRange = textarea && document.activeElement === textarea
     ? { start: textarea.selectionStart, end: textarea.selectionEnd }
@@ -566,7 +566,7 @@ const stopVoiceInput = () => voiceInput.stop();
 // The hotkey only targets this input: skip when it is hidden (another chat
 // view owns the page) or when focus sits in some other field or dialog.
 const voiceHotkeyAllowed = () => {
-  if (!showVoiceButton.value || voiceState.value !== 'idle') return false;
+  if (!showVoiceButton.value || !workspaceOnline.value || voiceState.value !== 'idle') return false;
   const textarea = getTextareaEl();
   if (!textarea?.isConnected || textarea.offsetParent === null) return false;
   const active = document.activeElement as HTMLElement | null;
@@ -701,9 +701,10 @@ const hostApprovalModeVisible = computed(() =>
 watch(() => [
   props.sessionId, selectedAgentId.value, settingsStore.selectedAgentSourceTenantId,
   mentionAuth.user?.id, mentionAuth.selectedTenantId, mentionAuth.tenant?.id,
-  showVoiceButton.value,
+  showVoiceButton.value, workspaceOnline.value,
 ], () => {
-  voiceInput.cancel();
+  if (!workspaceOnline.value) voiceInput.abort();
+  else voiceInput.cancel();
   voiceHold.release();
   voiceInsertRange = null;
 }, { flush: 'sync' });
@@ -3189,7 +3190,7 @@ defineExpose({
               'is-recording': voiceState === 'recording',
               'is-transcribing': voiceState === 'transcribing',
             }" :aria-label="$t('input.voiceTooltip', { shortcut: voiceHotkeyText })"
-              :aria-pressed="voiceState === 'preparing' || voiceState === 'recording'" :disabled="voiceState === 'transcribing'"
+              :aria-pressed="voiceState === 'preparing' || voiceState === 'recording'" :disabled="voiceState === 'transcribing' || !workspaceOnline"
               @click.stop @pointerdown="onVoiceButtonPointerDown" @pointerup="onVoiceButtonPointerUp"
               @pointercancel="onVoiceButtonPointerUp" @lostpointercapture="onVoiceButtonPointerUp">
               <t-loading v-if="voiceState === 'transcribing'" size="14px" />

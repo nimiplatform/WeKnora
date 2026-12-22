@@ -3,6 +3,7 @@
  */
 
 import DOMPurify from 'dompurify';
+import { onBusinessViewCleared } from '../nimi/account-binding';
 import { applyProtectedFile, responseFileName, RESOURCE_PREVIEW_EVENT, type LoadedProtectedFile } from './protectedResource.ts';
 import type { Config, NodeHook } from 'dompurify';
 import {
@@ -13,6 +14,7 @@ import {
 } from './markdownDomPurify.ts';
 import {
   buildProtectedFileRequest,
+  fetchProtectedFile,
   isProtectedFileProxyPath,
   isProviderFileURL,
   PROVIDER_SCHEME_PATTERN,
@@ -538,6 +540,8 @@ export function clearProtectedFileCache(): void {
   protectedFileInflight.clear();
 }
 
+onBusinessViewCleared(clearProtectedFileCache);
+
 function resetFailedProtectedImage(img: HTMLImageElement): void {
   img.dataset.authHydrated = '0';
   // If protectProviderImageSrcInHTML optimistically inserted a cached blob URL
@@ -709,7 +713,7 @@ export async function hydrateProtectedFileImages(
         for (let attempt = 0; ; attempt++) {
           const generation = protectedFileCacheState.retryGeneration;
           try {
-            const resp = await fetch(requestURL, {
+            const resp = await fetchProtectedFile(requestURL, {
               method: 'GET',
               headers,
               credentials: 'include',

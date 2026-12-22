@@ -11,15 +11,15 @@
     "node": ">=24.24.0 <25.0.0"
   },
   "dependencies": {
-    "@nimiplatform/app-shell": "^0.26.0",
-    "@nimiplatform/kit": "^0.26.0",
-    "@nimiplatform/sdk": "^0.26.0"
+    "@nimiplatform/app-shell": "^0.27.0",
+    "@nimiplatform/kit": "^0.27.0",
+    "@nimiplatform/sdk": "^0.27.0"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "^0.17.0",
-    "@nimiplatform/nimi-coding": "0.7.1",
+    "@nimiplatform/app-tools": "^0.18.0",
+    "@nimiplatform/nimi-coding": "^0.7.1",
     "@electron/packager": "^20.3.0",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "esbuild": "^0.28.2",
     "vite": "^8.3.8",
     "typescript": "^6.0.3",
@@ -41,7 +41,7 @@
     "pack": "nimi-app pack",
     "build": "vite build frontend --config vite.desktop.config.ts",
     "build:electron": "tsc -p tsconfig.electron.json && node scripts/bundle-electron-preload.mjs",
-    "build:electron:production": "node scripts/clean-electron-production.mjs && pnpm run build && pnpm run build:service && pnpm run build:electron && node scripts/package-electron-production.mjs && git status --porcelain",
+    "build:electron:production": "node scripts/clean-electron-production.mjs && pnpm run build && node scripts/build-nimi-service.mjs --production && pnpm run build:electron && node scripts/package-electron-production.mjs && git status --porcelain",
     "postinstall": "install-electron --no",
     "dev:web": "nimi-app dev --platform web",
     "dev:web-renderer": "vite frontend --config vite.web.config.ts",

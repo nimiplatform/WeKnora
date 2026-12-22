@@ -1,6 +1,13 @@
 import type { NimiShellElement } from '@nimiplatform/app-shell'
 import { shallowRef } from 'vue'
-import { admittedWebView, businessStorage, businessViewSignal, setBusinessView } from './account-binding'
+import {
+  businessStorage,
+  businessViewSignal,
+  clearBusinessViewState,
+  isSnapshotRevoked,
+  setBusinessView,
+} from './account-binding'
+import { createSessionLifecycleController } from './lifecycle'
 
 const API_V1_PREFIX = '/api/v1/'
 const TUNNEL_API_PREFIX = '/api/knowledge/'
@@ -99,6 +106,7 @@ export function isAllowedWebTunnelRoute(
 
 let webWorkspaceEnabled = false
 let activeShell: NimiShellElement | undefined
+let activeWebController: ReturnType<typeof createSessionLifecycleController> | undefined
 
 const message = (en: string, zh: string) =>
   typeof navigator !== 'undefined' && navigator.language.startsWith('zh') ? zh : en
@@ -115,47 +123,63 @@ export function disableWebWorkspaceForTests() {
   setBusinessView(undefined)
   webWorkspaceEnabled = false
   activeShell = undefined
+  activeWebController = undefined
   workspaceOnline.value = true
 }
 
-function updateWorkspaceStatus(shell: NimiShellElement) {
-  const runtime = shell.snapshot.runtime
-  const tunnelState = shell.tunnelStatus?.state
-  const view = admittedWebView(shell.snapshot)
-  workspaceOnline.value = !!view && !!businessViewSignal(view) && runtime.status === 'connected' && (!tunnelState || tunnelState === 'ready')
+function applyWebLifecycleState() {
+  if (!activeWebController || !activeShell) {
+    workspaceOnline.value = false
+    return
+  }
+  const state = activeWebController.getState()
+  setBusinessView(state.activeViewKey)
+  workspaceOnline.value = Boolean(
+    state.activeViewKey &&
+      businessViewSignal(state.activeViewKey) &&
+      state.workspaceOnline,
+  )
 }
 
 export function useWebShell(shell: NimiShellElement) {
   webWorkspaceEnabled = true
   activeShell = shell
-  const update = () => {
-    setBusinessView(admittedWebView(shell.snapshot))
-    updateWorkspaceStatus(shell)
+  const controller = createSessionLifecycleController({
+    carrier: 'web',
+    onUpdate: (state) => {
+      if (activeShell !== shell || activeWebController !== controller) return
+      setBusinessView(state.activeViewKey)
+      workspaceOnline.value = Boolean(
+        state.activeViewKey &&
+          businessViewSignal(state.activeViewKey) &&
+          state.workspaceOnline,
+      )
+    },
+    onClearPrivateCaches: () => {
+      if (activeShell !== shell || activeWebController !== controller) return
+      clearBusinessViewState()
+      workspaceOnline.value = false
+    },
+  })
+  activeWebController = controller
+  const unbindShell = controller.bindShell(shell)
+  const checkTunnel = () => {
+    if (activeShell !== shell || activeWebController !== controller) return
+    controller.refreshTunnelStatus(shell.tunnelStatus ?? null)
   }
-  const checkTunnel = () => updateWorkspaceStatus(shell)
-  const revoke = () => {
-    setBusinessView(null)
-    workspaceOnline.value = false
-  }
-  update()
   shell.ownerDocument?.defaultView?.addEventListener('focus', checkTunnel)
   shell.ownerDocument?.addEventListener('pointerdown', checkTunnel, true)
   shell.ownerDocument?.addEventListener('keydown', checkTunnel, true)
-  shell.addEventListener('nimi:scope-change', update)
-  shell.addEventListener('nimi:state-change', update)
-  shell.addEventListener('nimi:disconnected', update)
-  shell.addEventListener('nimi:revoked', revoke)
   return () => {
     shell.ownerDocument?.defaultView?.removeEventListener('focus', checkTunnel)
     shell.ownerDocument?.removeEventListener('pointerdown', checkTunnel, true)
     shell.ownerDocument?.removeEventListener('keydown', checkTunnel, true)
-    shell.removeEventListener('nimi:scope-change', update)
-    shell.removeEventListener('nimi:state-change', update)
-    shell.removeEventListener('nimi:disconnected', update)
-    shell.removeEventListener('nimi:revoked', revoke)
+    unbindShell()
     if (activeShell === shell) {
       activeShell = undefined
-      revoke()
+      activeWebController = undefined
+      clearBusinessViewState()
+      workspaceOnline.value = false
     }
   }
 }
@@ -165,7 +189,23 @@ export function usesWebWorkspace() {
 }
 
 export async function connectWebWorkspace(): Promise<void> {
-  if (activeShell) updateWorkspaceStatus(activeShell)
+  if (activeShell && activeWebController) {
+    activeWebController.refreshTunnelStatus(activeShell.tunnelStatus ?? null)
+  }
+  const state = activeWebController?.getState()
+  if (state?.revokedLatched || isSnapshotRevoked(activeShell?.snapshot)) {
+    throw new Error(
+      message(
+        'Access to this PC workspace was paused or revoked. Sign in or re-approve in Nimi Home.',
+        '此电脑工作区的访问已暂停或撤销，请重新登录或在 Nimi Home 重新授权。',
+      ),
+    )
+  }
+  if (activeShell?.snapshot.identity.status !== 'signed-in') {
+    throw new Error(
+      message('Sign in with Nimi to open this library.', '请先登录 Nimi 以打开此知识库。'),
+    )
+  }
   const runtime = activeShell?.snapshot.runtime
   if (runtime?.status !== 'connected') {
     throw new Error(
@@ -216,7 +256,10 @@ export async function businessFetch(
 ): Promise<Response> {
   if (!webWorkspaceEnabled) return fetch(input, init)
 
-  if (activeShell) updateWorkspaceStatus(activeShell)
+  if (activeShell && activeWebController) {
+    activeWebController.refreshTunnelStatus(activeShell.tunnelStatus ?? null)
+    applyWebLifecycleState()
+  }
   const rewrittenPath = rewriteWebTunnelUrl(input)
   if (!rewrittenPath) return fetch(input, init)
 
@@ -251,8 +294,11 @@ export async function businessFetch(
   // DC2 strips `Authorization` strictly per AD-04 / 3A. Carry WeKnora's
   // business-account Bearer JWT in an app-scoped header that the PC tunnel
   // forwarder validates and maps to loopback Go auth.
+  const state = activeWebController?.getState()
   const runtime = activeShell?.snapshot.runtime
-  const view = activeShell && admittedWebView(activeShell.snapshot)
+  const view = state && !state.revokedLatched && !isSnapshotRevoked(activeShell?.snapshot)
+    ? state.activeViewKey
+    : null
   const lifetime = view && businessViewSignal(view)
   if (!lifetime || runtime?.status !== 'connected') {
     throw new DOMException('Workspace disconnected', 'AbortError')

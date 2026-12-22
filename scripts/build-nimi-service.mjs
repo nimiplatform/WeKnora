@@ -5,16 +5,21 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+const production = process.argv.includes('--production') || process.env.NIMI_APP_PRODUCTION === 'true'
 const directory = join(root, '.nimi/local/weknora-service')
 mkdirSync(directory, { recursive: true })
-const pythonEnv = join(root, '.nimi/local/docreader-env')
-const reader = spawnSync(process.execPath, ['scripts/run-uv.mjs', 'sync', '--frozen', '--project', 'docreader', '--python', '3.12'], {
-  cwd: root,
-  stdio: 'inherit',
-  env: { ...process.env, UV_PROJECT_ENVIRONMENT: pythonEnv },
-})
-if (reader.error) throw reader.error
-if (reader.status !== 0) process.exit(reader.status ?? 1)
+// Production Electron bundles run the self-contained Go + Rust anydoc binary
+// (`developmentRoot === undefined`) and never spawn or ship the Python dev parser.
+if (!production) {
+  const pythonEnv = join(root, '.nimi/local/docreader-env')
+  const reader = spawnSync(process.execPath, ['scripts/run-uv.mjs', 'sync', '--frozen', '--project', 'docreader', '--python', '3.12'], {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, UV_PROJECT_ENVIRONMENT: pythonEnv },
+  })
+  if (reader.error) throw reader.error
+  if (reader.status !== 0) process.exit(reader.status ?? 1)
+}
 const binary = process.platform === 'win32' ? 'weknora-service.exe' : 'weknora-service'
 if (process.platform === 'win32') {
   env.TARGET = 'x86_64-pc-windows-gnu'

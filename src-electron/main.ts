@@ -3,8 +3,6 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, Menu, protocol, session, webContents } from 'electron';
 import { configureNimiElectronAppHostProfile } from '@nimiplatform/kit/shell/electron/host-profile';
-import type { NimiElectronLocalAppTunnelProxy } from '@nimiplatform/kit/shell/electron/main';
-import type { TunnelAuthForwarder } from './tunnel-bridge.js';
 
 declare const __NIMI_ELECTRON_PRODUCTION__: boolean;
 
@@ -29,6 +27,7 @@ const {
 
 const { WEKNORA_TUNNEL_ROUTES, createTunnelAuthForwarder } = await import('./tunnel-bridge.js');
 const { Workspace } = await import('./workspace.js');
+const { createWorkspaceSessionController } = await import('./session-controller.js');
 
 const APP_ID = 'io.github.nimiplatform.weknora';
 const NATIVE_BUNDLE_IDENTIFIER = 'ai.nimi.apps.io.github.nimiplatform.weknora';
@@ -46,145 +45,27 @@ const rendererUrl = developmentRendererUrl || productionRendererUrl;
 const allowedRendererUrls = [rendererUrl];
 
 let bridge: ReturnType<typeof registerNimiElectronAppBridge> | undefined;
-let workspace: InstanceType<typeof Workspace> | undefined;
-let opening: Promise<void> | undefined;
-let tunnelForwarder: TunnelAuthForwarder | undefined;
-let tunnelProxy: NimiElectronLocalAppTunnelProxy | undefined;
-let tunnelStartPromise: Promise<void> | undefined;
-let workspaceEpoch = 0;
-const pendingShutdowns = new Set<Promise<void>>();
 let resettingRenderer = false;
-let quitting = false;
 let quitReady = false;
 let quitCleanupPromise: Promise<void> | undefined;
 
-function trackShutdown(task: Promise<void>): Promise<void> {
-  pendingShutdowns.add(task);
-  void task.finally(() => {
-    pendingShutdowns.delete(task);
-  });
-  return Promise.allSettled([...pendingShutdowns]).then(() => undefined);
-}
-
-function stopTunnel(): Promise<void> {
-  const proxy = tunnelProxy;
-  const forwarder = tunnelForwarder;
-  tunnelProxy = undefined;
-  tunnelForwarder = undefined;
-  return trackShutdown(
-    Promise.allSettled([
-      proxy ? proxy.close().catch(() => undefined) : Promise.resolve(),
-      forwarder ? forwarder.close().catch(() => undefined) : Promise.resolve(),
-    ]).then(() => undefined),
-  );
-}
-
-function stopWorkspace(): Promise<void> {
-  workspaceEpoch += 1;
-  const worker = workspace;
-  const proxy = tunnelProxy;
-  const forwarder = tunnelForwarder;
-  workspace = undefined;
-  opening = undefined;
-  tunnelProxy = undefined;
-  tunnelForwarder = undefined;
-  tunnelStartPromise = undefined;
-  return trackShutdown(
-    Promise.allSettled([
-      proxy ? proxy.close().catch(() => undefined) : Promise.resolve(),
-      forwarder ? forwarder.close().catch(() => undefined) : Promise.resolve(),
-      worker ? worker.close().catch(() => undefined) : Promise.resolve(),
-    ]).then(() => undefined),
-  );
-}
-
-async function startWorkspaceTunnel(
-  activeBridge: ReturnType<typeof registerNimiElectronAppBridge>,
-  worker: InstanceType<typeof Workspace>,
-  epoch: number,
-): Promise<void> {
-  if (epoch !== workspaceEpoch || worker.controller.signal.aborted || quitting || !worker.origin) {
-    return;
-  }
-  await stopTunnel();
-  if (epoch !== workspaceEpoch || worker.controller.signal.aborted || quitting || !worker.origin) {
-    return;
-  }
-
-  const forwarder = await createTunnelAuthForwarder({
-    targetOrigin: worker.origin,
-    token: worker.proof,
-    routes: WEKNORA_TUNNEL_ROUTES,
-  });
-
-  if (epoch !== workspaceEpoch || worker.controller.signal.aborted || quitting) {
-    await forwarder.close().catch(() => undefined);
-    return;
-  }
-
-  let proxy: NimiElectronLocalAppTunnelProxy;
-  try {
-    proxy = await activeBridge.startLocalAppTunnel({
-      baseUrl: forwarder.baseUrl,
-      routes: WEKNORA_TUNNEL_ROUTES,
-      locationPolicy: 'strip',
-      onClosed: (reason) => {
-        if (tunnelProxy === proxy) {
-          tunnelProxy = undefined;
-        }
-        if (tunnelForwarder === forwarder) {
-          tunnelForwarder = undefined;
-        }
-        void forwarder.close().catch(() => undefined);
-        if (!quitting && epoch === workspaceEpoch && reason) {
-          process.stderr.write(`[weknora-tunnel] closed: ${reason}\n`);
-        }
-      },
-    });
-  } catch (error) {
-    await forwarder.close().catch(() => undefined);
-    throw error;
-  }
-
-  if (epoch !== workspaceEpoch || worker.controller.signal.aborted || quitting) {
-    await proxy.close().catch(() => undefined);
-    await forwarder.close().catch(() => undefined);
-    return;
-  }
-
-  tunnelForwarder = forwarder;
-  tunnelProxy = proxy;
-}
-
-function ensureWorkspaceTunnel(
-  activeBridge: ReturnType<typeof registerNimiElectronAppBridge>,
-  worker: InstanceType<typeof Workspace>,
-  epoch: number,
-): Promise<void> {
-  if (tunnelProxy || tunnelStartPromise) {
-    return tunnelStartPromise ?? Promise.resolve();
-  }
-  const run = startWorkspaceTunnel(activeBridge, worker, epoch)
-    .catch((error: unknown) => {
-      if (epoch === workspaceEpoch && !worker.controller.signal.aborted && !quitting) {
-        process.stderr.write(`[weknora-tunnel] ${error instanceof Error ? error.message : String(error)}\n`);
-      }
-    })
-    .finally(() => {
-      if (tunnelStartPromise === run) {
-        tunnelStartPromise = undefined;
-      }
-    });
-  tunnelStartPromise = run;
-  return run;
-}
+const sessionController = createWorkspaceSessionController({
+  createWorkspace: () => {
+    if (!bridge) throw new Error('Nimi Electron bridge is not ready');
+    return new Workspace(bridge.services);
+  },
+  createForwarder: createTunnelAuthForwarder,
+  getBridge: () => bridge,
+  routes: WEKNORA_TUNNEL_ROUTES,
+  resetAccountScopedRenderer,
+});
 
 app.setName('WeKnora');
 if (process.platform === 'win32') {
   app.setAppUserModelId(IS_PRODUCTION_BUNDLE ? NATIVE_BUNDLE_IDENTIFIER : `ai.nimi.dev.apps.${APP_ID}`);
 }
 const chromeHost = createNimiElectronAppChromeHost({
-  metadata: { name: 'WeKnora', version: '0.9.1' },
+  metadata: { name: 'WeKnora', version: app.getVersion() || '0.9.6' },
   allowedRendererUrls,
   app,
   appCommands: [{ id: 'app.nimi-account', menu: 'file', labels: { en: 'Nimi account', zh: 'Nimi 账号' } }],
@@ -206,53 +87,26 @@ void app.whenReady().then(async () => {
     appCommandHandlers: {
       'weknora.workspace': async ({ payload }) => {
         if (Object.keys(payload).length) throw new Error('Workspace takes no parameters');
-        if (!workspace || workspace.controller.signal.aborted) {
-          const epoch = ++workspaceEpoch;
-          const worker = new Workspace(activeBridge.services);
-          workspace = worker;
-          opening = worker
-            .open(
-              app.getPath('userData'),
-              IS_PRODUCTION_BUNDLE
-                ? path.join(process.resourcesPath, 'weknora-service')
-                : path.join(appRoot, '.nimi', 'local', 'weknora-service'),
-              IS_PRODUCTION_BUNDLE ? undefined : appRoot,
-            )
-            .then(async () => {
-              if (epoch !== workspaceEpoch || worker.controller.signal.aborted || quitting) {
-                throw new Error('WeKnora workspace session superseded');
-              }
-              await ensureWorkspaceTunnel(activeBridge, worker, epoch);
-            })
-            .catch(async (error) => {
-              if (workspace === worker) {
-                await stopWorkspace();
-              } else {
-                await worker.close().catch(() => undefined);
-              }
-              throw error;
-            });
-        }
-        const worker = workspace;
-        await opening;
-        worker.controller.signal.throwIfAborted();
-        return { origin: worker.origin };
+        return sessionController.openWorkspace(
+          app.getPath('userData'),
+          IS_PRODUCTION_BUNDLE
+            ? path.join(process.resourcesPath, 'weknora-service')
+            : path.join(appRoot, '.nimi', 'local', 'weknora-service'),
+          IS_PRODUCTION_BUNDLE ? undefined : appRoot,
+        );
       },
     },
     onSessionReady: () => {
-      if (!quitting && workspace && workspace.origin && !workspace.controller.signal.aborted) {
-        void ensureWorkspaceTunnel(activeBridge, workspace, workspaceEpoch);
-      }
+      void sessionController.onSessionReady();
     },
-    onSessionInvalidated: () => {
-      void stopWorkspace();
-      resetAccountScopedRenderer();
+    onSessionInvalidated: (cause?: unknown) => {
+      void sessionController.onSessionInvalidated(cause);
     },
   });
   bridge = activeBridge;
 
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-    const worker = workspace;
+    const worker = sessionController.getActiveWorkspace();
     const headers = { ...details.requestHeaders };
     if (
       worker?.origin
@@ -283,7 +137,6 @@ app.on('window-all-closed', () => {
 app.on('before-quit', (event) => {
   if (quitReady) return;
   event.preventDefault();
-  quitting = true;
   if (quitCleanupPromise) return;
   quitCleanupPromise = (async () => {
     try {
@@ -291,7 +144,7 @@ app.on('before-quit', (event) => {
     } catch {
       // ignore bridge unregister errors during shutdown
     }
-    await stopWorkspace();
+    await sessionController.shutdown();
   })().finally(() => {
     quitReady = true;
     app.quit();
@@ -302,7 +155,7 @@ app.on('before-quit', (event) => {
 // promises alive to use the rebound Host. This does not run on normal renewal.
 function resetAccountScopedRenderer(): void {
   const windows = BrowserWindow.getAllWindows();
-  if (quitting || windows.length === 0) return;
+  if (sessionController.isQuitting() || windows.length === 0) return;
   resettingRenderer = true;
   try {
     for (const window of windows) window.destroy();

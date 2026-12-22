@@ -1,25 +1,97 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { waitForNimiShell, type NimiAppSessionSnapshot } from '@nimiplatform/app-shell'
+import { waitForNimiShell, type NimiCenterTarget, type NimiShellElement } from '@nimiplatform/app-shell'
 import { useWebShell } from './business-fetch'
-import { admittedWebView, businessViewSignal } from './account-binding'
+import { businessViewSignal, clearBusinessViewState } from './account-binding'
+import { createSessionLifecycleController, type SessionLifecycleState } from './lifecycle'
 
 const props = defineProps<{
   carrier: 'desktop' | 'web'
   prepareWorkspace?: () => Promise<void>
 }>()
 
-const snapshot = shallowRef<NimiAppSessionSnapshot | null>(null)
+const lifecycleState = shallowRef<SessionLifecycleState | null>(null)
+const shellRef = shallowRef<NimiShellElement | null>(null)
 const zh = navigator.language.toLowerCase().startsWith('zh')
 const t = (en: string, cn: string) => (zh ? cn : en)
 
-const connected = computed(() => snapshot.value?.runtime.status === 'connected')
-const viewKey = computed(() => {
-  const current = snapshot.value
-  if (!current) return null
-  if (props.carrier === 'web') return admittedWebView(current)
-  return current.runtime.status === 'connected' ? current.runtime.scope.viewKey : null
+const connected = computed(() => lifecycleState.value?.connected ?? false)
+const viewKey = computed(() => lifecycleState.value?.activeViewKey ?? null)
+const webGateState = computed(() => lifecycleState.value?.webGateState ?? 'checking')
+const waitingCopy = computed(() => {
+  if (props.carrier !== 'web') {
+    if (webGateState.value === 'revoked') {
+      return {
+        title: t('Session paused or revoked', '会话已暂停或撤销'),
+        detail: t(
+          'Re-authorize this WeKnora workspace in Nimi Home to continue.',
+          '请在 Nimi Home 中重新授权此 WeKnora 工作区后继续。',
+        ),
+        centerTarget: { section: 'account' } as NimiCenterTarget,
+        actionLabel: t('Open Nimi Center', '打开 Nimi 中心'),
+      }
+    }
+    return {
+      title: t('Connecting to your library…', '正在连接知识库…'),
+      detail: '',
+      centerTarget: null,
+      actionLabel: '',
+    }
+  }
+  switch (webGateState.value) {
+    case 'revoked':
+      return {
+        title: t('Workspace access paused or revoked', '工作区访问已暂停或撤销'),
+        detail: t(
+          'Your browser no longer has access to this PC workspace. Sign in again or re-approve in Nimi Home.',
+          '当前浏览器已失去此电脑工作区的访问权限，请重新登录或在 Nimi Home 中重新授权。',
+        ),
+        centerTarget: { section: 'account' } as NimiCenterTarget,
+        actionLabel: t('Open Nimi Center', '打开 Nimi 中心'),
+      }
+    case 'pc-offline':
+      return {
+        title: t('Signed in with Nimi · PC offline', '已登录 Nimi · 电脑未在线'),
+        detail: t(
+          'Your Nimi account is signed in, but the PC holding your WeKnora library is currently offline or disconnected.',
+          '你已登录 Nimi 账号，但保存 WeKnora 知识库的电脑当前离线或未连接。',
+        ),
+        centerTarget: { section: 'overview' } as NimiCenterTarget,
+        actionLabel: t('Reconnect PC in Nimi Center', '在 Nimi 中心连接电脑'),
+      }
+    case 'app-not-running':
+      return {
+        title: t('Signed in with Nimi · Open WeKnora on your PC', '已登录 Nimi · 请在电脑上打开 WeKnora'),
+        detail: t(
+          'Your PC is online, but WeKnora is not running there yet. Open WeKnora on your PC and keep it running.',
+          '你的电脑已在线，但电脑端 WeKnora 尚未运行。请在电脑上打开并保持 WeKnora 运行。',
+        ),
+        centerTarget: { section: 'overview' } as NimiCenterTarget,
+        actionLabel: t('Check connection in Nimi Center', '在 Nimi 中心查看连接'),
+      }
+    case 'connecting':
+      return {
+        title: t('Signed in with Nimi · Connecting to your PC…', '已登录 Nimi · 正在连接你的电脑…'),
+        detail: t(
+          'Waiting for your connected PC workspace to respond.',
+          '正在等待已连接电脑上的知识库工作区响应。',
+        ),
+        centerTarget: null,
+        actionLabel: '',
+      }
+    default:
+      return {
+        title: t('Sign in with Nimi to access your library', '登录 Nimi 以访问你的知识库'),
+        detail: t(
+          'Private knowledge bases stay on your PC and require signing in with Nimi before connecting.',
+          '私有知识库保存在你的电脑上，需要先登录 Nimi 并完成授权连接。',
+        ),
+        centerTarget: null,
+        actionLabel: '',
+      }
+  }
 })
+
 const product = ref<HTMLElement>()
 const issue = ref('')
 const attempt = ref(0)
@@ -33,6 +105,11 @@ const shellAbort = new AbortController()
 
 function errorMessage(error: unknown) {
   return error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error)
+}
+
+function openCenter(target: NimiCenterTarget | null) {
+  if (!target) return
+  shellRef.value?.openCenter(target)
 }
 
 watch(
@@ -73,21 +150,25 @@ onMounted(() => {
   void waitForNimiShell({ signal: shellAbort.signal })
     .then((shell) => {
       if (shellAbort.signal.aborted) return
-      const sync = () => {
-        snapshot.value = shell.snapshot
-      }
-      sync()
+      shellRef.value = shell
+      // Bind Web storage & tunnel fetch before updating SessionGate's reactive viewKey
+      // so businessViewSignal(key) is ready before mountWeKnora runs.
       if (props.carrier === 'web') {
         detachWebShell = useWebShell(shell)
       }
-      const revoke = () => { snapshot.value = null }
-      shell.addEventListener('nimi:revoked', revoke)
-      shell.addEventListener('nimi:scope-change', sync)
-      shell.addEventListener('nimi:state-change', sync)
+      const controller = createSessionLifecycleController({
+        carrier: props.carrier,
+        onClearPrivateCaches: props.carrier === 'desktop' ? clearBusinessViewState : undefined,
+        onUpdate: (nextState) => {
+          lifecycleState.value = nextState
+        },
+      })
+      const unbindShell = controller.bindShell(shell)
+      const refreshTunnel = () => controller.refreshTunnelStatus(shell.tunnelStatus ?? null)
+      shell.ownerDocument?.defaultView?.addEventListener('focus', refreshTunnel)
       detachShell = () => {
-        shell.removeEventListener('nimi:revoked', revoke)
-        shell.removeEventListener('nimi:scope-change', sync)
-        shell.removeEventListener('nimi:state-change', sync)
+        shell.ownerDocument?.defaultView?.removeEventListener('focus', refreshTunnel)
+        unbindShell()
       }
     })
     .catch((error: unknown) => {
@@ -97,8 +178,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   shellAbort.abort()
-  detachWebShell?.()
   detachShell?.()
+  detachWebShell?.()
+  shellRef.value = null
   generation++
   unmount?.()
 })
@@ -112,12 +194,16 @@ onBeforeUnmount(() => {
         {{ t('Open workspace again', '重新打开知识库') }}
       </button>
     </div>
-    <div v-if="!viewKey" class="waiting" role="status">
-      {{
-        props.carrier === 'web'
-          ? t('Sign in with Nimi and connect to the PC that holds your library…', '请登录 Nimi 并连接保存知识库的电脑…')
-          : t('Connecting to your library…', '正在连接知识库…')
-      }}
+    <div v-if="!viewKey" class="waiting" role="status" :data-gate-state="webGateState">
+      <strong>{{ waitingCopy.title }}</strong>
+      <p v-if="waitingCopy.detail">{{ waitingCopy.detail }}</p>
+      <button
+        v-if="waitingCopy.centerTarget && waitingCopy.actionLabel"
+        type="button"
+        @click="openCenter(waitingCopy.centerTarget)"
+      >
+        {{ waitingCopy.actionLabel }}
+      </button>
     </div>
     <section v-show="viewKey" ref="product" class="product"></section>
   </div>
@@ -156,18 +242,15 @@ button:disabled {
   opacity: 0.55;
 }
 .workspace-status {
-  padding: 12px 16px;
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
-}
-.workspace-status {
   max-width: 540px;
   margin: 12vh auto 0;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 24px;
 }
-.workspace-status p {
+.workspace-status p,
+.waiting p {
   margin: 8px 0 14px;
 }
 .waiting {

@@ -1,9 +1,12 @@
 import {
   buildProtectedFileRequest,
+  fetchProtectedFile,
   isProviderFileURL,
   resolveProtectedFileAccess,
   type ProtectedFileRequest,
 } from '../../../utils/protectedFileAccess.ts'
+
+export { fetchProtectedFile }
 
 /**
  * The proxy request that loads one gallery image, or null when the browser can

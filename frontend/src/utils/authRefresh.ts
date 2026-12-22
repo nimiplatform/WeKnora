@@ -1,4 +1,4 @@
-import { businessStorage } from '../nimi/account-binding'
+import { businessStorage, onBusinessViewCleared } from '../nimi/account-binding'
 /**
  * Shared access-token refresh used by both axios and the chat SSE client.
  *
@@ -43,6 +43,8 @@ export function invalidateAuthRefresh() {
   sessionGeneration += 1
   activeRefresh = null
 }
+
+onBusinessViewCleared(invalidateAuthRefresh)
 
 function sameSession(a: AuthSession, b: AuthSession): boolean {
   return a.storage === b.storage && a.generation === b.generation

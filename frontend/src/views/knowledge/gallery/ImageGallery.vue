@@ -11,7 +11,7 @@ import {
 } from '@/api/image-gallery'
 import { updateMyPreferences } from '@/api/auth'
 import EmptyState from '@/components/EmptyState.vue'
-import { galleryImageRequest } from './galleryImageSrc'
+import { fetchProtectedFile, galleryImageRequest } from './galleryImageSrc'
 import GalleryViewer, { type GalleryAttrRow } from './GalleryViewer.vue'
 import VisualSearch from './VisualSearch.vue'
 import GallerySourcePicker from './GallerySourcePicker.vue'
@@ -137,7 +137,7 @@ async function fetchBlobUrl(rawUrl: string, signal: AbortSignal): Promise<string
   const req = galleryImageRequest(rawUrl, props.knowledgeBaseId)
   if (!req) return rawUrl
   try {
-    const resp = await fetch(req.url, { headers: req.headers, signal })
+    const resp = await fetchProtectedFile(req.url, { headers: req.headers, signal })
     if (!resp.ok || signal.aborted) return rawUrl
     const blob = await resp.blob()
     // Cancellation can race with a completed body read. Never create a URL

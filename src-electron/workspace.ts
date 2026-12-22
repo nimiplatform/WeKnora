@@ -9,6 +9,19 @@ import { asNimiError } from '@nimiplatform/sdk'
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main'
 import { KnowledgeAI } from './knowledge-ai.js'
 
+export function buildDocreaderPythonArgs(developmentRoot: string): string[] {
+  return [
+    '-I',
+    '-B',
+    '-X',
+    'utf8',
+    '-u',
+    '-c',
+    'import sys, runpy; sys.path.insert(0, sys.argv[1]); runpy.run_module("docreader.main", run_name="__main__")',
+    developmentRoot,
+  ]
+}
+
 export class Workspace {
   readonly proof = randomBytes(32).toString('hex')
   readonly controller = new AbortController()
@@ -109,7 +122,7 @@ export class Workspace {
       }
       for (const key of ['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR'])
         if (env[key]) parserEnv[key] = env[key]
-      const parser = spawn(python, ['-u', '-m', 'docreader.main'], {
+      const parser = spawn(python, buildDocreaderPythonArgs(developmentRoot), {
         cwd: developmentRoot,
         env: parserEnv,
         stdio: ['pipe', 'pipe', 'pipe'],

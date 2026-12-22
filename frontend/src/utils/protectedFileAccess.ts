@@ -1,4 +1,6 @@
 import { businessStorage } from '../nimi/account-binding'
+import { businessFetch, usesWebWorkspace } from '../nimi/business-fetch'
+import { getApiBaseUrl, isNimiDesktopWorkspace } from './api-base'
 /**
  * 受保护文件（provider:// / resource:// 等）的访问上下文。
  *
@@ -171,4 +173,26 @@ export function buildProtectedFileRequest(
   }
 
   return { url: `/files?${query}`, headers: tenantRequestHeaders() };
+}
+
+/**
+ * Fetches a protected file proxy URL across all carriers:
+ * - Web (`pc-app-tunnel`): rewrites `/api/v1/...` -> `/api/knowledge/...` via
+ *   `businessFetch`, mapping Bearer auth to `X-WeKnora-Auth` and binding the
+ *   active Web view's `AbortSignal`.
+ * - Desktop (`file://` renderer): prefixes root-relative URLs with the loopback
+ *   Go workspace origin so Electron attaches `X-WeKnora-Process`.
+ * - Standard browser / tests: delegates unchanged to `fetch`.
+ */
+export function fetchProtectedFile(url: string, init?: RequestInit): Promise<Response> {
+  if (usesWebWorkspace()) {
+    if (!url.startsWith('/api/v1/')) {
+      return Promise.resolve(new Response(null, { status: 403, statusText: 'Forbidden' }));
+    }
+    return businessFetch(url, init);
+  }
+  if (isNimiDesktopWorkspace() && url.startsWith('/')) {
+    return fetch(`${getApiBaseUrl()}${url}`, init);
+  }
+  return fetch(url, init);
 }

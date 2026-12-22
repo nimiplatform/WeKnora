@@ -14,13 +14,20 @@ class FakeTrack {
 
 class FakeMediaRecorder {
   static instances: FakeMediaRecorder[] = []
+  static throwOnStart: Error | null = null
   state = 'inactive'
   mimeType = 'audio/webm'
   ondataavailable: ((e: { data: Blob }) => void) | null = null
   onstart: (() => void) | null = null
   onstop: (() => void) | null = null
+  onerror: ((e: { error?: unknown }) => void) | null = null
   constructor() { FakeMediaRecorder.instances.push(this) }
   start() {
+    if (FakeMediaRecorder.throwOnStart) {
+      const err = FakeMediaRecorder.throwOnStart
+      FakeMediaRecorder.throwOnStart = null
+      throw err
+    }
     this.state = 'recording'
     this.onstart?.()
   }
@@ -29,9 +36,18 @@ class FakeMediaRecorder {
     this.ondataavailable?.({ data: new Blob(['pcm']) })
     this.onstop?.()
   }
+  emitError(err: Error) {
+    this.state = 'inactive'
+    this.onerror?.({ error: err })
+  }
 }
 
-function setup(opts: { getUserMedia?: () => Promise<unknown>; speech?: boolean; transcribe?: () => Promise<string>; toWav?: (blob: Blob) => Promise<VoiceClip> } = {}) {
+function setup(opts: {
+  getUserMedia?: () => Promise<unknown>
+  speech?: boolean
+  transcribe?: (signal: AbortSignal) => Promise<string>
+  toWav?: (blob: Blob) => Promise<VoiceClip>
+} = {}) {
   const tracks: FakeTrack[] = []
   let opens = 0
   const getUserMedia = opts.getUserMedia ?? (async () => {
@@ -46,15 +62,16 @@ function setup(opts: { getUserMedia?: () => Promise<unknown>; speech?: boolean; 
   Object.defineProperty(globalThis, 'window', { value: { isSecureContext: true }, configurable: true })
   Object.assign(globalThis, { MediaRecorder: FakeMediaRecorder, OfflineAudioContext: class {} })
   FakeMediaRecorder.instances = []
+  FakeMediaRecorder.throwOnStart = null
 
   const texts: string[] = []
   const errors: VoiceInputError[] = []
-  const sent: Array<{ locale?: string }> = []
+  const sent: Array<{ locale?: string; signal: AbortSignal }> = []
   const voice = useVoiceInput({
     target: () => ({ agentId: 'agent-1', locale: 'zh-CN' }),
-    transcribe: async (_wav, target) => {
-      sent.push(target)
-      return opts.transcribe ? opts.transcribe() : ' 你好 '
+    transcribe: async (_wav, target, signal) => {
+      sent.push({ ...target, signal })
+      return opts.transcribe ? opts.transcribe(signal) : ' 你好 '
     },
     toWav: opts.toWav ?? (async blob => ({
       wav: blob,
@@ -239,4 +256,120 @@ test('unmount suppresses pending transcription and releases the microphone', asy
   assert.equal(f.tracks[0].readyState, 'ended')
   await f.voice.start()
   assert.equal(FakeMediaRecorder.instances.length, 1, 'disposed input cannot restart capture')
+})
+
+test('abort during preparing stops late microphone tracks immediately and allows clean restart', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  const lateTracks: FakeTrack[] = []
+  let resolveFirst!: (value: unknown) => void
+  let calls = 0
+  const { voice, texts, errors, sent } = setup({
+    getUserMedia: () => {
+      calls += 1
+      if (calls === 1) {
+        return new Promise((resolve) => { resolveFirst = resolve })
+      }
+      const nextTrack = new FakeTrack()
+      lateTracks.push(nextTrack)
+      return Promise.resolve({ getAudioTracks: () => [nextTrack], getTracks: () => [nextTrack] })
+    },
+  })
+
+  const firstStart = voice.start()
+  assert.equal(voice.state.value, 'preparing')
+  voice.abort()
+  assert.equal(voice.state.value, 'idle')
+
+  const staleTrack = new FakeTrack()
+  resolveFirst({ getAudioTracks: () => [staleTrack], getTracks: () => [staleTrack] })
+  await firstStart
+  assert.equal(staleTrack.readyState, 'ended', 'late stream from aborted capture must be released immediately')
+  assert.deepEqual(errors, [])
+
+  await record(t, voice)
+  assert.deepEqual(texts, ['你好'])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].signal.aborted, false)
+  assert.equal(voice.state.value, 'idle')
+})
+
+test('abort during recording stops recorder, releases mic immediately without warm wait, and recovers on next start', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  const { voice, tracks, sent, texts, errors } = setup()
+
+  await voice.start()
+  assert.equal(voice.state.value, 'recording')
+  assert.equal(tracks[0].readyState, 'live')
+
+  voice.abort()
+  assert.equal(voice.state.value, 'idle')
+  assert.equal(tracks[0].readyState, 'ended', 'disconnect/session-invalidation abort must release mic immediately')
+  assert.equal(sent.length, 0)
+  assert.deepEqual(errors, [])
+
+  await record(t, voice)
+  assert.deepEqual(texts, ['你好'])
+  assert.equal(voice.state.value, 'idle')
+})
+
+test('abort during transcribing aborts the in-flight AbortSignal and releases microphone immediately', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  const pending = deferred<string>()
+  const { voice, tracks, sent, texts, errors } = setup({
+    transcribe: () => pending.promise,
+  })
+
+  await record(t, voice)
+  assert.equal(voice.state.value, 'transcribing')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].signal.aborted, false)
+  assert.equal(tracks[0].readyState, 'live')
+
+  voice.abort()
+  assert.equal(sent[0].signal.aborted, true, 'abort must propagate AbortSignal to in-flight transcription request')
+  assert.equal(tracks[0].readyState, 'ended')
+  assert.equal(voice.state.value, 'idle')
+
+  pending.reject(new DOMException('Aborted', 'AbortError'))
+  await flush()
+  assert.deepEqual(texts, [])
+  assert.deepEqual(errors, [])
+})
+
+test('MediaRecorder start failure, runtime onerror, and transcription failure all clean up and recover cleanly', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  let failTranscribeOnce = true
+  const { voice, tracks, texts, errors } = setup({
+    transcribe: async () => {
+      if (failTranscribeOnce) {
+        failTranscribeOnce = false
+        throw new Error('ASR service error')
+      }
+      return '恢复成功'
+    },
+  })
+
+  // 1. Synchronous MediaRecorder.start() exception
+  FakeMediaRecorder.throwOnStart = new Error('start failed')
+  await voice.start()
+  assert.equal(voice.state.value, 'idle')
+  assert.equal(tracks[0].readyState, 'ended')
+  assert.deepEqual(errors, ['device'])
+
+  // 2. Mid-recording MediaRecorder.onerror
+  await voice.start()
+  assert.equal(voice.state.value, 'recording')
+  FakeMediaRecorder.instances.at(-1)!.emitError(new Error('device unplugged'))
+  assert.equal(voice.state.value, 'idle')
+  assert.equal(tracks[1].readyState, 'ended')
+  assert.deepEqual(errors, ['device', 'device'])
+
+  // 3. Transcription API failure -> returns to idle -> next capture succeeds
+  await record(t, voice)
+  assert.equal(voice.state.value, 'idle')
+  assert.deepEqual(errors, ['device', 'device', 'transcribe'])
+
+  await record(t, voice)
+  assert.deepEqual(texts, ['恢复成功'])
+  assert.equal(voice.state.value, 'idle')
 })

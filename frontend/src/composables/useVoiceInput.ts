@@ -30,7 +30,7 @@ export function isVoiceInputSupported(): boolean {
 
 export function useVoiceInput(options: {
   target: () => VoiceInputTarget | null;
-  transcribe: (wav: Blob, target: VoiceInputTarget) => Promise<string>;
+  transcribe: (wav: Blob, target: VoiceInputTarget, signal: AbortSignal) => Promise<string>;
   onText: (text: string) => void;
   onError: (error: VoiceInputError, detail?: unknown) => void;
   maxDurationMs?: number;
@@ -43,6 +43,7 @@ export function useVoiceInput(options: {
 
   let stream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
+  let transcribeController: AbortController | null = null;
   let chunks: Blob[] = [];
   let startedAt: number | null = null;
   let tickTimer: ReturnType<typeof setInterval> | null = null;
@@ -76,12 +77,17 @@ export function useVoiceInput(options: {
     tailTimer = null;
   };
 
+  const abortTranscribe = () => {
+    transcribeController?.abort();
+    transcribeController = null;
+  };
+
   const transcribe = async (recording: Blob, durationMs: number) => {
     const currentGeneration = generation;
     const isCurrent = () => !disposed && generation === currentGeneration;
     const target = options.target();
     if (durationMs < MIN_CLIP_MS || !target) {
-      state.value = 'idle';
+      if (isCurrent()) state.value = 'idle';
       return;
     }
     state.value = 'transcribing';
@@ -101,30 +107,51 @@ export function useVoiceInput(options: {
       options.onError('empty');
       return;
     }
+    const controller = new AbortController();
+    transcribeController = controller;
     try {
-      const text = (await options.transcribe(clip.wav, target)).trim();
-      if (!isCurrent()) return;
+      const text = (await options.transcribe(clip.wav, target, controller.signal)).trim();
+      if (!isCurrent() || controller.signal.aborted) return;
       if (text) options.onText(text);
       else options.onError('empty');
     } catch (err) {
-      if (isCurrent()) options.onError('transcribe', err);
+      if (isCurrent() && !controller.signal.aborted) options.onError('transcribe', err);
     } finally {
+      if (transcribeController === controller) transcribeController = null;
       if (isCurrent()) state.value = 'idle';
     }
   };
 
-  const openStream = async (): Promise<boolean> => {
+  const openStream = async (startGeneration: number): Promise<boolean> => {
     if (streamIsLive()) return true;
     releaseStream();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      const opened = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });
+      if (disposed || generation !== startGeneration) {
+        opened.getTracks().forEach(track => track.stop());
+        return false;
+      }
+      stream = opened;
       return true;
     } catch (err) {
+      if (disposed || generation !== startGeneration) return false;
       const name = (err as DOMException)?.name;
       options.onError(name === 'NotAllowedError' || name === 'SecurityError' ? 'permission' : 'device', err);
       return false;
+    }
+  };
+
+  const failRecorder = (startGeneration: number, err: unknown) => {
+    clearRecordingTimers();
+    recorder = null;
+    startedAt = null;
+    discard = true;
+    releaseStream();
+    if (!disposed && generation === startGeneration) {
+      state.value = 'idle';
+      options.onError('device', err);
     }
   };
 
@@ -140,32 +167,45 @@ export function useVoiceInput(options: {
     }
     if (releaseTimer) clearTimeout(releaseTimer);
     releaseTimer = null;
-    ++generation;
+    const startGeneration = ++generation;
     state.value = 'preparing';
     elapsedMs.value = 0;
     releasedWhilePreparing = false;
     discard = false;
 
-    if (!(await openStream())) {
-      state.value = 'idle';
+    if (!(await openStream(startGeneration))) {
+      if (!disposed && generation === startGeneration) state.value = 'idle';
       return;
     }
-    if (disposed) {
+    if (disposed || generation !== startGeneration) {
       releaseStream();
       return;
     }
     if (state.value !== 'preparing' || releasedWhilePreparing || discard) {
       if (releasedWhilePreparing && !discard) options.onError('releasedEarly');
-      scheduleRelease();
+      if (discard) releaseStream();
+      else scheduleRelease();
       state.value = 'idle';
       return;
     }
 
     chunks = [];
-    const active = new MediaRecorder(stream!);
+    let active: MediaRecorder;
+    try {
+      active = new MediaRecorder(stream!);
+    } catch (err) {
+      failRecorder(startGeneration, err);
+      return;
+    }
     recorder = active;
     active.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+    active.onerror = (event) => {
+      if (recorder !== active) return;
+      const err = (event as { error?: unknown })?.error ?? event;
+      failRecorder(startGeneration, err);
+    };
     active.onstart = () => {
+      if (recorder !== active || disposed || generation !== startGeneration) return;
       const begin = Date.now();
       startedAt = begin;
       state.value = 'recording';
@@ -177,18 +217,25 @@ export function useVoiceInput(options: {
     active.onstop = () => {
       const durationMs = startedAt === null ? 0 : Date.now() - startedAt;
       const type = active.mimeType || chunks[0]?.type || '';
-      clearRecordingTimers();
-      recorder = null;
-      startedAt = null;
+      const isCurrent = !disposed && generation === startGeneration;
+      if (recorder === active) {
+        clearRecordingTimers();
+        recorder = null;
+        startedAt = null;
+      }
       if (disposed) releaseStream();
-      else scheduleRelease();
-      if (discard) {
-        state.value = 'idle';
+      else if (isCurrent) scheduleRelease();
+      if (discard || !isCurrent) {
+        if (isCurrent) state.value = 'idle';
         return;
       }
       void transcribe(new Blob(chunks, { type }), durationMs);
     };
-    active.start();
+    try {
+      active.start();
+    } catch (err) {
+      failRecorder(startGeneration, err);
+    }
   };
 
   const stop = () => {
@@ -196,7 +243,14 @@ export function useVoiceInput(options: {
       if (recorder) {
         // Recorder created but onstart not fired yet: nothing useful captured.
         discard = true;
-        recorder.stop();
+        try {
+          recorder.stop();
+        } catch {
+          clearRecordingTimers();
+          recorder = null;
+          startedAt = null;
+          state.value = 'idle';
+        }
       } else {
         releasedWhilePreparing = true;
       }
@@ -210,25 +264,45 @@ export function useVoiceInput(options: {
     }, VOICE_TAIL_MS);
   };
 
-  const cancel = () => {
+  const cancel = (cancelOptions?: { releaseDevice?: boolean }) => {
     ++generation;
+    abortTranscribe();
+    clearRecordingTimers();
+    const releaseDevice = Boolean(cancelOptions?.releaseDevice || disposed);
     if (state.value === 'transcribing') {
       state.value = 'idle';
+      if (releaseDevice) releaseStream();
       return;
     }
-    if (state.value !== 'preparing' && state.value !== 'recording') return;
+    if (state.value !== 'preparing' && state.value !== 'recording') {
+      if (releaseDevice) releaseStream();
+      return;
+    }
     discard = true;
-    clearRecordingTimers();
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    const active = recorder;
+    if (active && active.state !== 'inactive') {
+      try {
+        active.stop();
+      } catch {
+        recorder = null;
+        startedAt = null;
+      }
+    } else {
+      recorder = null;
+      startedAt = null;
+    }
+    state.value = 'idle';
+    if (releaseDevice) releaseStream();
   };
+
+  const abort = () => cancel({ releaseDevice: true });
 
   if (getCurrentInstance()) {
     onBeforeUnmount(() => {
       disposed = true;
-      cancel();
-      releaseStream();
+      abort();
     });
   }
 
-  return { state, elapsedMs, start, stop, cancel };
+  return { state, elapsedMs, start, stop, cancel, abort };
 }

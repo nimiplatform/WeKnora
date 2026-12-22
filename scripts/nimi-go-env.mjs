@@ -16,9 +16,21 @@ if (process.platform === 'darwin' && env.GITHUB_ACTIONS === 'true') {
   env.PATH = [dirname(join(cache, go)), env.PATH].join(delimiter)
 }
 if (process.platform === 'win32') {
-  // Use Git Bash for the tracked shell scripts and tests, not the WSL launcher.
+  // Use Git Bash for the tracked shell scripts and tests, not the WSL launcher,
+  // and keep the active MinGW runtime DLLs ahead of third-party PATH entries
+  // (e.g. Tesseract-OCR) whose older libstdc++-6.dll crashes CGO binaries.
   const gitExec = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim()
-  env.PATH = [join(gitExec, '../../../bin'), process.env.PATH].join(delimiter)
+  let gccDir = ''
+  try {
+    const gccPath = execFileSync('where.exe', ['gcc'], { encoding: 'utf8' })
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .find(Boolean)
+    if (gccPath) gccDir = dirname(gccPath)
+  } catch {
+    // Keep existing PATH if gcc is not resolved via where.exe.
+  }
+  env.PATH = [join(gitExec, '../../../bin'), gccDir, process.env.PATH].filter(Boolean).join(delimiter)
   if (!env.LOCALAPPDATA && !env.GOCACHE) env.GOCACHE = join(tmpdir(), 'weknora-go-build')
   // sqlite-vec needs the same headers as the SQLite implementation linked by Go.
   const sqlite = JSON.parse(execFileSync('go', ['mod', 'download', '-json', 'github.com/mattn/go-sqlite3'], { cwd: root, encoding: 'utf8' }))

@@ -12,18 +12,22 @@ const end = source.indexOf('const isAgentEnabled =', start)
 assert.ok(start >= 0 && end > start, 'voice context watcher exists')
 const watcher = source.slice(start, end)
 
-for (const field of ['session', 'agent', 'sourceTenant', 'user', 'workspace', 'tenant', 'availability']) {
+for (const field of ['session', 'agent', 'sourceTenant', 'user', 'workspace', 'tenant', 'availability', 'workspaceOffline']) {
   test(`changing ${field} cancels voice input before another completion can edit the draft`, () => {
     const props = reactive({ sessionId: 'session-a' })
     const selectedAgentId = ref('agent-a')
     const settingsStore = reactive({ selectedAgentSourceTenantId: 'owner-a' })
     const mentionAuth = reactive({ user: { id: 'user-a' }, selectedTenantId: 'workspace-a', tenant: { id: 'tenant-a' } })
     const showVoiceButton = ref(true)
+    const workspaceOnline = ref(true)
     const events: string[] = []
     const scope = effectScope()
     const context = {
-      props, selectedAgentId, settingsStore, mentionAuth, showVoiceButton, watch,
-      voiceInput: { cancel: () => events.push('cancel') },
+      props, selectedAgentId, settingsStore, mentionAuth, showVoiceButton, workspaceOnline, watch,
+      voiceInput: {
+        cancel: () => events.push('cancel'),
+        abort: () => events.push('abort'),
+      },
       voiceHold: { release: () => events.push('release') },
       voiceInsertRange: { start: 2, end: 4 },
     }
@@ -38,8 +42,13 @@ for (const field of ['session', 'agent', 'sourceTenant', 'user', 'workspace', 't
         case 'workspace': mentionAuth.selectedTenantId = 'workspace-b'; break
         case 'tenant': mentionAuth.tenant.id = 'tenant-b'; break
         case 'availability': showVoiceButton.value = false; break
+        case 'workspaceOffline': workspaceOnline.value = false; break
       }
-      assert.deepEqual(events, ['cancel', 'release'], 'cancellation is synchronous and precedes key release')
+      assert.deepEqual(
+        events,
+        [field === 'workspaceOffline' ? 'abort' : 'cancel', 'release'],
+        'cancellation/abort is synchronous and precedes key release',
+      )
       assert.equal(context.voiceInsertRange, null, 'old caret range cannot be reused')
     } finally { scope.stop() }
   })

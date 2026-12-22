@@ -33,6 +33,7 @@ export async function transcribeVoice(
   agentId: string,
   agentSourceTenantId?: string,
   locale?: string,
+  signal?: AbortSignal,
 ): Promise<{ success: boolean; data: VoiceTranscription }> {
   const form = new FormData();
   form.append("file", audio, "voice.wav");
@@ -41,7 +42,10 @@ export async function transcribeVoice(
   // The backend turns the UI locale into the ASR language hint (zh-CN -> zh).
   if (locale) form.append("locale", locale);
   // Upstream ASR services can take a while on long clips.
-  return postUpload("/api/v1/sessions/transcriptions", form, undefined, { timeout: 120000 });
+  return postUpload("/api/v1/sessions/transcriptions", form, undefined, {
+    timeout: 120000,
+    ...(signal ? { signal } : {}),
+  });
 }
 
 export async function getSessionsList(page: number, page_size: number, source?: string, kind?: SessionKind) {
