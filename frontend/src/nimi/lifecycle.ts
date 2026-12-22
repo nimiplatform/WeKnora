@@ -8,8 +8,6 @@ import type {
 import {
   admittedWebView,
   isExplicitSignedOutSnapshot,
-  isSnapshotRevoked,
-  resolveShellViewKey,
 } from './account-binding'
 
 export type ScopeChangeDetail = {
@@ -62,12 +60,12 @@ function deriveWebGateState(
   revokedLatched: boolean,
   activeViewKey: string | null,
 ): WebGateState {
-  if (revokedLatched || isSnapshotRevoked(snapshot)) return 'revoked'
+  if (revokedLatched || snapshot?.revoked) return 'revoked'
   if (!snapshot || snapshot.identity.status === 'checking') return 'checking'
   if (snapshot.identity.status !== 'signed-in') return 'signed-out'
   if (activeViewKey) {
     if (tunnelStatus?.state === 'app-not-running') return 'app-not-running'
-    if (snapshot.runtime.status === 'connected' && (!tunnelStatus || tunnelStatus.state === 'ready')) {
+    if (snapshot.view?.scope && (!tunnelStatus || tunnelStatus.state === 'ready')) {
       return 'ready'
     }
     if (snapshot.runtime.status === 'connecting' || snapshot.runtime.status === 'recovering' || tunnelStatus?.state === 'waking') {
@@ -90,13 +88,12 @@ export function createSessionLifecycleController(options: SessionLifecycleContro
   let revokedLatched = false
   let hadPrivateSession = false
   let manualDisconnect = false
-  let previousIdentityStatus: string = 'checking'
 
   const getState = (): SessionLifecycleState => {
     const connected =
       !revokedLatched &&
-      !isSnapshotRevoked(snapshot) &&
-      snapshot?.runtime.status === 'connected'
+      !snapshot?.revoked &&
+      Boolean(snapshot?.view?.scope)
     const workspaceOnline =
       options.carrier === 'web'
         ? Boolean(
@@ -151,83 +148,44 @@ export function createSessionLifecycleController(options: SessionLifecycleContro
       (nextSnapshot.runtime.status === 'disconnected' &&
         nextSnapshot.runtime.reason === 'manual-disconnect') ||
       scopeDetail?.reason === 'manual-disconnect'
-    const snapshotRevoked =
-      isSnapshotRevoked(nextSnapshot) || scopeDetail?.reason === 'revoked'
-    const unexpectedSignOut =
-      hadPrivateSession &&
-      nextSnapshot.identity.status === 'signed-out' &&
-      !explicitSignOut
-
-    // 1. Revocation-first: pendingRevocation, all 6 canonical REVOCATION_REASON_CODES,
-    //    explicit revoked reason, or unexpected sign-out after a private session.
-    if (snapshotRevoked || unexpectedSignOut) {
+    if (nextSnapshot.revoked || scopeDetail?.reason === 'revoked') {
+      const wasRevoked = revokedLatched
       revokedLatched = true
       hadPrivateSession = false
       manualDisconnect = false
       activeViewKey = null
       rawViewKey = null
-      previousIdentityStatus = nextSnapshot.identity.status
-      clearPrivate()
+      if (!wasRevoked) clearPrivate()
       return emit()
     }
+    revokedLatched = false
 
-    // 2. Explicit signed-out (including nimi:state-change-only after manual-disconnect or revoked):
-    //    clears revocation latch AND private caches unconditionally.
     if (explicitSignOut) {
-      revokedLatched = false
       hadPrivateSession = false
       manualDisconnect = true
       activeViewKey = null
       rawViewKey = null
-      previousIdentityStatus = nextSnapshot.identity.status
       clearPrivate()
       return emit()
     }
 
-    // 3. Explicit manual disconnect: retire active view and private caches without latching revocation.
     if (explicitManualDisconnect) {
       manualDisconnect = true
       activeViewKey = null
       rawViewKey = null
-      previousIdentityStatus = nextSnapshot.identity.status
       clearPrivate()
       return emit()
     }
 
-    // 4. Signed-out (or checking/unavailable identity): keep any existing revocation latch intact.
-    if (
-      nextSnapshot.identity.status !== 'signed-in' &&
-      !(
-        options.carrier === 'desktop' &&
-        nextSnapshot.identity.status === 'checking' &&
-        nextSnapshot.runtime.status === 'connected'
-      )
-    ) {
+    if (nextSnapshot.identity.status !== 'signed-in') {
       const hadActive = activeViewKey !== null
       activeViewKey = null
       rawViewKey = null
-      previousIdentityStatus = nextSnapshot.identity.status
       if (hadActive) clearPrivate()
       return emit()
     }
 
-    // 5. Signed-in without revocation markers: clear revocation latch only on a clean
-    //    connected runtime or a fresh sign-in transition.
-    if (
-      revokedLatched &&
-      (nextSnapshot.runtime.status === 'connected' || previousIdentityStatus !== 'signed-in')
-    ) {
-      revokedLatched = false
-    }
-
-    if (revokedLatched) {
-      activeViewKey = null
-      rawViewKey = null
-      previousIdentityStatus = nextSnapshot.identity.status
-      return emit()
-    }
-
-    if (nextSnapshot.runtime.status === 'connected') {
+    if (nextSnapshot.view?.scope) {
       manualDisconnect = false
       hadPrivateSession = true
     }
@@ -242,17 +200,14 @@ export function createSessionLifecycleController(options: SessionLifecycleContro
     let nextActiveViewKey: string | null = null
 
     if (!scopeCleared) {
-      nextRawViewKey = resolveShellViewKey(nextSnapshot, scopeDetail)
+      nextRawViewKey = nextSnapshot.view?.viewKey ?? null
       if (options.carrier === 'web') {
         nextActiveViewKey =
           nextSnapshot.runtime.status === 'unavailable'
             ? null
-            : admittedWebView(nextSnapshot, scopeDetail)
+            : admittedWebView(nextSnapshot)
       } else {
-        // Desktop (webView === null): consistent across nimi:scope-change and same-tick nimi:state-change.
-        const hasLiveScope =
-          nextSnapshot.runtime.status === 'connected' || Boolean(scopeDetail?.scope)
-        nextActiveViewKey = hasLiveScope ? nextRawViewKey : null
+        nextActiveViewKey = nextSnapshot.view?.scope ? nextRawViewKey : null
       }
     }
 
@@ -260,7 +215,6 @@ export function createSessionLifecycleController(options: SessionLifecycleContro
       (activeViewKey !== null && nextActiveViewKey !== activeViewKey) || scopeCleared
     activeViewKey = nextActiveViewKey
     rawViewKey = nextActiveViewKey ? nextRawViewKey : null
-    previousIdentityStatus = nextSnapshot.identity.status
 
     if (retiredOrSwitched) {
       clearPrivate()
@@ -323,9 +277,6 @@ export function createSessionLifecycleController(options: SessionLifecycleContro
       manualDisconnect = false
       activeViewKey = null
       rawViewKey = null
-      if (nextSnapshot) {
-        previousIdentityStatus = nextSnapshot.identity.status
-      }
       clearPrivate()
       return emit()
     },

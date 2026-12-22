@@ -1,3 +1,7 @@
+# WeKnora 0.9.7 for Nimi
+
+- Knowledge base requests use the current workspace after reconnecting. An expired session can no longer grant access.
+
 # WeKnora 0.9.6 for Nimi
 
 - Choose models by task in Nimi Center while keeping your WeKnora workspace account separate.

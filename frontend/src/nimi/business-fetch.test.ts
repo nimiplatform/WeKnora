@@ -4,8 +4,6 @@ import {
   businessSessionStorage,
   businessStorage,
   onBusinessViewCleared,
-  resolveShellViewKey,
-  REVOCATION_REASON_CODES,
 } from './account-binding'
 import { createSessionLifecycleController } from './lifecycle'
 import { AuthSessionChangedError, refreshAccessTokenShared } from '../utils/authRefresh'
@@ -22,13 +20,16 @@ import {
 } from './business-fetch'
 
 function webShell() {
+  const scope = { signal: new AbortController().signal }
   return Object.assign(new EventTarget(), {
     ownerDocument: Object.assign(new EventTarget(), { defaultView: new EventTarget() }),
     snapshot: {
-      identity: { status: 'signed-in', viewKey: 'identity-1' },
-      webView: { viewKey: 'first-pc' },
-      runtime: { status: 'connected', scope: { signal: new AbortController().signal } },
+      webView: null,
       pendingRevocation: false,
+      identity: { status: 'signed-in', viewKey: 'identity-1' },
+      view: { viewKey: 'first-pc', scope: scope as typeof scope | null },
+      runtime: { status: 'connected', scope },
+      revoked: false,
     },
     tunnelStatus: { state: 'ready' },
   })
@@ -51,16 +52,18 @@ test('only one admitted Web view can access business credentials, tenant and lib
   for (const key of keys) first.setItem(key, 'first')
   businessSessionStorage().setItem('weknora_lite_last_path', 'first-library')
   shell.snapshot.runtime.status = 'recovering'
+  shell.snapshot.view.scope = null
   shell.dispatchEvent(new Event('nimi:scope-change'))
   assert.equal(workspaceOnline.value, false)
   shell.snapshot.runtime.status = 'connected'
+  shell.snapshot.view.scope = shell.snapshot.runtime.scope
   shell.dispatchEvent(new Event('nimi:scope-change'))
   assert.equal(businessStorage(), first)
   assert.equal(first.getItem('weknora_user'), 'first')
   let finishRefresh!: (value: { success: true; data: { token: string; refreshToken: string } }) => void
   const pending = refreshAccessTokenShared({ refresh: () => new Promise(resolve => { finishRefresh = resolve }) })
   await Promise.resolve()
-  shell.snapshot.webView.viewKey = 'second-pc'
+  shell.snapshot.view.viewKey = 'second-pc'
   shell.dispatchEvent(new Event('nimi:scope-change'))
   first.setItem('weknora_token', 'late')
   finishRefresh({ success: true, data: { token: 'late', refreshToken: 'late' } })
@@ -102,10 +105,12 @@ test('opening the workspace again reads a newly awakened tunnel without reconnec
   await connectWebWorkspace()
   assert.equal(workspaceOnline.value, true)
   shell.snapshot.runtime.status = 'disconnected'
+  shell.snapshot.view.scope = null
   shell.dispatchEvent(new Event('nimi:state-change'))
   assert.equal(workspaceOnline.value, false)
   release()
   shell.snapshot.runtime.status = 'connected'
+  shell.snapshot.view.scope = shell.snapshot.runtime.scope
   shell.dispatchEvent(new Event('nimi:state-change'))
   assert.equal(workspaceOnline.value, false)
 })
@@ -220,7 +225,7 @@ test('businessFetch rewrites /api/v1/ to /api/knowledge/, moves Bearer token to 
   assert.equal(sseHeaders.get('x-tenant-id'), '42')
   assert.equal(calls[0].init?.credentials, 'omit')
 
-  shell.snapshot.webView.viewKey = 'second-pc'
+  shell.snapshot.view.viewKey = 'second-pc'
   shell.dispatchEvent(new Event('nimi:scope-change'))
   assert.equal(calls[0].init?.signal?.aborted, true)
   await assert.rejects(businessFetch('/api/v1/knowledge-bases', {
@@ -280,33 +285,6 @@ test('unified viewKey precedence keeps Web stable across connection rotations an
   const scope1 = { viewKey: 'connection-1', signal: new AbortController().signal } as any
   const scope2 = { viewKey: 'connection-2', signal: new AbortController().signal } as any
 
-  // Precedence: ev.detail.viewKey ?? snapshot?.webView?.viewKey ?? scope?.viewKey ?? null
-  assert.equal(
-    resolveShellViewKey(
-      {
-        identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
-        runtime: { status: 'connected', scope: scope1 },
-        webView: { viewKey: 'web-1-1', scope: scope1 },
-        busy: 'none',
-        issue: null,
-        pendingRevocation: false,
-      },
-      { viewKey: 'web-detail-1', scope: scope1 },
-    ),
-    'web-detail-1',
-  )
-  assert.equal(
-    resolveShellViewKey({
-      identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
-      runtime: { status: 'connected', scope: scope2 },
-      webView: { viewKey: 'web-1-1', scope: scope2 },
-      busy: 'none',
-      issue: null,
-      pendingRevocation: false,
-    }),
-    'web-1-1',
-  )
-
   // Web: transient disconnect + reconnect with rotating connection-* scope keeps the SAME activeViewKey.
   const webSeenViews: Array<string | null> = []
   let webCacheClears = 0
@@ -316,12 +294,14 @@ test('unified viewKey precedence keeps Web stable across connection rotations an
     onClearPrivateCaches: () => { webCacheClears += 1 },
   })
   const webConnected1: any = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope: scope1 },
-    webView: { viewKey: 'web-1-1', scope: scope1 },
+    view: { viewKey: 'web-1-1', scope: scope1 },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
+    revoked: false,
   }
   webController.handleScopeChange(webConnected1, { state: 'ready' }, { scope: scope1, viewKey: 'web-1-1', retained: false, reason: 'connected' })
   webController.handleStateChange(webConnected1, { state: 'ready' })
@@ -331,7 +311,7 @@ test('unified viewKey precedence keeps Web stable across connection rotations an
   const webRecovering: any = {
     ...webConnected1,
     runtime: { status: 'recovering' },
-    webView: { viewKey: 'web-1-1', scope: null },
+    view: { viewKey: 'web-1-1', scope: null },
   }
   webController.handleScopeChange(webRecovering, { state: 'ready' }, { scope: null, viewKey: 'web-1-1', retained: true, reason: 'transient-disconnect' })
   assert.equal(webController.getState().activeViewKey, initialView)
@@ -340,14 +320,14 @@ test('unified viewKey precedence keeps Web stable across connection rotations an
   const webConnected2: any = {
     ...webConnected1,
     runtime: { status: 'connected', scope: scope2 },
-    webView: { viewKey: 'web-1-1', scope: scope2 },
+    view: { viewKey: 'web-1-1', scope: scope2 },
   }
   webController.handleScopeChange(webConnected2, { state: 'ready' }, { scope: scope2, viewKey: 'web-1-1', retained: true, reason: 'connected' })
   assert.equal(webController.getState().activeViewKey, initialView)
   assert.equal(webController.getState().workspaceOnline, true)
   assert.equal(webCacheClears, 0)
 
-  // Desktop (webView === null): same-tick nimi:scope-change + nimi:state-change never double-connect or resurrect.
+  // Desktop: same-tick nimi:scope-change + nimi:state-change never double-connect or resurrect.
   const desktopMountKeys: Array<string | null> = []
   let lastDesktopKey: string | null = null
   const desktopController = createSessionLifecycleController({
@@ -360,12 +340,14 @@ test('unified viewKey precedence keeps Web stable across connection rotations an
     },
   })
   const desktopConnected: any = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope: scope1 },
-    webView: null,
+    view: { viewKey: scope1.viewKey, scope: scope1 },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
+    revoked: false,
   }
   desktopController.handleScopeChange(desktopConnected, null, { scope: scope1, viewKey: 'connection-1', retained: false, reason: 'connected' })
   desktopController.handleStateChange(desktopConnected, null)
@@ -374,86 +356,40 @@ test('unified viewKey precedence keeps Web stable across connection rotations an
   const desktopDisconnected: any = {
     ...desktopConnected,
     runtime: { status: 'disconnected' },
-    webView: null,
+    view: null,
   }
   desktopController.handleScopeChange(desktopDisconnected, null, { scope: null, viewKey: null, retained: false, reason: 'session-changed' })
   desktopController.handleStateChange(desktopDisconnected, null)
   assert.deepEqual(desktopMountKeys, ['connection-1', null])
 })
 
-test('revocation-first checks pendingRevocation and all 6 canonical codes, latches across unexpected sign-out, and clears on state-change-only explicit signed-out', () => {
-  assert.equal(REVOCATION_REASON_CODES.size, 6)
-  for (const reasonCode of [
-    'RUNTIME_CLIENT_SOURCE_PAUSED',
-    'RUNTIME_CLIENT_NOT_ADMITTED',
-    'SOURCE_NOT_ALLOWED',
-    'RUNTIME_CLIENT_CONTEXT_INVALID',
-    'PRIMARY_RUNTIME_BINDING_CHANGED',
-    'RUNTIME_CLIENT_SOURCE_CHANGED',
-  ]) {
-    let cacheClears = 0
-    const ctrl = createSessionLifecycleController({
-      carrier: 'web',
-      onClearPrivateCaches: () => { cacheClears += 1 },
-    })
-    const scope = { viewKey: 'connection-1', signal: new AbortController().signal } as any
-    const connectedSnap: any = {
-      identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
-      runtime: { status: 'connected', scope },
-      webView: { viewKey: 'web-1-1', scope },
-      busy: 'none',
-      issue: null,
-      pendingRevocation: false,
-    }
-    ctrl.sync(connectedSnap, { state: 'ready' })
-    assert.ok(ctrl.getState().activeViewKey)
-
-    // Revocation code arrives even with pendingRevocation === false and stale webView still present.
-    ctrl.handleStateChange(
-      {
-        ...connectedSnap,
-        issue: { area: 'runtime', message: 'revoked', reasonCode },
-      },
-      { state: 'ready' },
-    )
-    assert.equal(ctrl.getState().activeViewKey, null, `revocation ${reasonCode} must immediately drop view`)
-    assert.equal(ctrl.getState().revokedLatched, true)
-    assert.equal(ctrl.getState().webGateState, 'revoked')
-    assert.equal(cacheClears, 1)
-
-    // Unexpected sign-out (no runtime.reason) keeps revocation latched.
-    ctrl.handleStateChange(
-      {
-        identity: { status: 'signed-out' },
-        runtime: { status: 'disconnected' },
-        webView: null,
-        busy: 'none',
-        issue: null,
-        pendingRevocation: false,
-      } as any,
-      null,
-    )
-    assert.equal(ctrl.getState().revokedLatched, true)
-    assert.equal(ctrl.getState().webGateState, 'revoked')
-
-    // nimi:state-change-only explicit signed-out clears latch AND private caches unconditionally.
-    ctrl.handleStateChange(
-      {
-        identity: { status: 'signed-out' },
-        runtime: { status: 'disconnected', reason: 'signed-out' },
-        webView: null,
-        busy: 'none',
-        issue: null,
-        pendingRevocation: false,
-      } as any,
-      null,
-    )
-    assert.equal(ctrl.getState().revokedLatched, false)
-    assert.equal(ctrl.getState().webGateState, 'signed-out')
-    assert.equal(cacheClears, 2)
+test('late revocation invalidates the current view even after diagnostics clear', () => {
+  let cacheClears = 0
+  const ctrl = createSessionLifecycleController({
+    carrier: 'web',
+    onClearPrivateCaches: () => { cacheClears += 1 },
+  })
+  const shell = webShell()
+  const connected = shell.snapshot as unknown as Parameters<typeof ctrl.sync>[0]
+  ctrl.sync(connected, { state: 'ready' })
+  assert.ok(ctrl.getState().activeViewKey)
+  const revoked = {
+    identity: { status: 'signed-out' as const },
+    runtime: { status: 'disconnected' as const, reason: 'signed-out' as const },
+    webView: null, view: null, issue: null, pendingRevocation: false, revoked: true, busy: 'none' as const,
   }
+  ctrl.handleStateChange(revoked, null)
+  assert.equal(ctrl.getState().activeViewKey, null)
+  assert.equal(ctrl.getState().webGateState, 'revoked')
+  assert.equal(cacheClears, 1)
+  const late = createSessionLifecycleController({ carrier: 'web' })
+  assert.equal(late.sync(revoked).webGateState, 'revoked')
+  ctrl.handleStateChange({ ...revoked, revoked: false }, null)
+  assert.equal(ctrl.getState().webGateState, 'signed-out')
+  assert.equal(cacheClears, 2)
+})
 
-  // Also test manual-disconnect followed by nimi:state-change-only explicit signed-out.
+test('manual disconnect clears private data and signed-out snapshots follow the Shell revocation state', () => {
   let manualClears = 0
   const ctrl = createSessionLifecycleController({
     carrier: 'web',
@@ -461,12 +397,14 @@ test('revocation-first checks pendingRevocation and all 6 canonical codes, latch
   })
   const scope = { viewKey: 'connection-1', signal: new AbortController().signal } as any
   const connected: any = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope },
-    webView: { viewKey: 'web-1-1', scope },
+    view: { viewKey: 'web-1-1', scope },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
+    revoked: false,
   }
   ctrl.sync(connected, { state: 'ready' })
   // Signed-in but PC offline distinction after manual disconnect:
@@ -474,7 +412,7 @@ test('revocation-first checks pendingRevocation and all 6 canonical codes, latch
     {
       ...connected,
       runtime: { status: 'disconnected', reason: 'manual-disconnect' },
-      webView: null,
+      view: null,
     },
     null,
     { scope: null, viewKey: null, retained: false, reason: 'manual-disconnect' },
@@ -487,12 +425,14 @@ test('revocation-first checks pendingRevocation and all 6 canonical codes, latch
   // Now explicit signed-out arrives ONLY via nimi:state-change (no nimi:scope-change):
   ctrl.handleStateChange(
     {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected', reason: 'signed-out' },
-      webView: null,
+      view: null,
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
+      revoked: false,
     } as any,
     null,
   )
@@ -504,12 +444,14 @@ test('revocation-first checks pendingRevocation and all 6 canonical codes, latch
   assert.equal(ctrl.getState().webGateState, 'ready')
   ctrl.handleStateChange(
     {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected' },
-      webView: null,
+      view: null,
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
+      revoked: true,
     } as any,
     null,
   )
@@ -517,9 +459,8 @@ test('revocation-first checks pendingRevocation and all 6 canonical codes, latch
   assert.equal(ctrl.getState().webGateState, 'revoked')
   assert.equal(manualClears, 3)
 
-  // pendingRevocation === true also triggers revocation-first!
   const pendingCtrl = createSessionLifecycleController({ carrier: 'web' })
-  pendingCtrl.sync({ ...connected, pendingRevocation: true }, { state: 'ready' })
+  pendingCtrl.sync({ ...connected, revoked: true }, { state: 'ready' })
   assert.equal(pendingCtrl.getState().activeViewKey, null)
   assert.equal(pendingCtrl.getState().revokedLatched, true)
   assert.equal(pendingCtrl.getState().webGateState, 'revoked')
@@ -596,34 +537,42 @@ test('citation protected file fetches route through pc-app-tunnel and clear priv
   // 2c. Non-explicit scope-change(reason: 'signed-out') without runtime.reason='signed-out' MUST preserve revocation latch!
   const lifecycle = createSessionLifecycleController({ carrier: 'web' })
   lifecycle.sync({
-    identity: { status: 'signed-in', viewKey: 'identity-1', user: { id: 'u1', displayName: 'Alice' } },
-    webView: { viewKey: 'web-1-1', scope: { viewKey: 'connection-1', signal: new AbortController().signal } },
-    runtime: { status: 'connected', scope: { viewKey: 'connection-1', signal: new AbortController().signal } },
+    webView: null,
     pendingRevocation: false,
+    identity: { status: 'signed-in', viewKey: 'identity-1', user: { id: 'u1', displayName: 'Alice' } },
+    view: { viewKey: 'web-1-1', scope: { viewKey: 'connection-1', signal: new AbortController().signal } },
+    runtime: { status: 'connected', scope: { viewKey: 'connection-1', signal: new AbortController().signal } },
+    revoked: false,
     issue: null,
   } as any, null)
   lifecycle.handleScopeChange({
-    identity: { status: 'signed-in', viewKey: 'identity-1' },
     webView: null,
-    runtime: { status: 'disconnected' },
     pendingRevocation: false,
+    identity: { status: 'signed-in', viewKey: 'identity-1' },
+    view: null,
+    runtime: { status: 'disconnected' },
+    revoked: true,
     issue: { reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED', message: 'paused' },
   } as any, null, { scope: null, viewKey: null, reason: 'revoked', retained: false })
   assert.equal(lifecycle.getState().revokedLatched, true)
   lifecycle.handleScopeChange({
-    identity: { status: 'signed-out' },
     webView: null,
-    runtime: { status: 'disconnected' },
     pendingRevocation: false,
+    identity: { status: 'signed-out' },
+    view: null,
+    runtime: { status: 'disconnected' },
+    revoked: true,
     issue: null,
   } as any, null, { scope: null, viewKey: null, reason: 'signed-out', retained: false })
   assert.equal(lifecycle.getState().revokedLatched, true)
   assert.equal(lifecycle.getState().webGateState, 'revoked')
   lifecycle.sync({
-    identity: { status: 'signed-out' },
     webView: null,
-    runtime: { status: 'disconnected', reason: 'signed-out' },
     pendingRevocation: false,
+    identity: { status: 'signed-out' },
+    view: null,
+    runtime: { status: 'disconnected', reason: 'signed-out' },
+    revoked: false,
     issue: null,
   } as any, null)
   assert.equal(lifecycle.getState().revokedLatched, false)
@@ -632,10 +581,12 @@ test('citation protected file fetches route through pc-app-tunnel and clear priv
   // 3. Explicit signed-out via nimi:state-change aborts prior view signals, clears storage, and fires cache cleanup!
   const prevCleared = clearedCount
   shell.snapshot = {
-    identity: { status: 'signed-out' },
     webView: null,
-    runtime: { status: 'disconnected', reason: 'signed-out' },
     pendingRevocation: false,
+    identity: { status: 'signed-out' },
+    view: null,
+    runtime: { status: 'disconnected', reason: 'signed-out' },
+    revoked: false,
   } as any
   shell.dispatchEvent(new Event('nimi:state-change'))
 

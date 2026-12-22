@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
+import ts from 'typescript'
 
 class FakeElement {
   constructor(tagName) {
@@ -44,6 +45,50 @@ class FakeElement {
     for (const listener of this.listeners.get(type) ?? []) listener()
   }
 }
+
+test('both widget snippets version only local release scripts and keep the iframe at the origin', () => {
+  const source = readFileSync(new URL('./src/api/embed/index.ts', import.meta.url), 'utf8')
+  const widget = readFileSync(new URL('./public/weknora-widget.js', import.meta.url), 'utf8')
+  const origin = 'https://weknora.example'
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  for (const release of [undefined, '/_releases/1.2.3/']) {
+    const api = {}
+    vm.runInNewContext(outputText, {
+      exports: api, URL, window: { location: new URL(origin) },
+      __NIMI_WEKNORA_RELEASE_BASE__: release,
+      require: () => ({}),
+    })
+    for (const baseUrl of [undefined, origin, 'https://embed.example']) {
+      const base = baseUrl ?? origin
+      const prefix = release && base === origin ? release : '/'
+      for (const markup of [
+        api.buildWidgetSnippet('docs', 'fixture', { baseUrl }),
+        api.buildSecureWidgetSnippet('docs', { baseUrl }),
+      ]) {
+        const script = new FakeElement('script')
+        for (const [, key, value] of markup.matchAll(/([\w-]+)="([^"]*)"/g)) script.setAttribute(key, value)
+        script.src = script.getAttribute('src')
+        assert.equal(script.src, base + prefix + 'weknora-widget.js')
+        const document = {
+          body: new FakeElement('body'),
+          currentScript: script,
+          createElement: tag => new FakeElement(tag),
+        }
+        const window = {
+          location: new URL('https://host.example'),
+          addEventListener() {},
+          removeEventListener() {},
+        }
+        vm.runInNewContext(widget, { document, window, URL, setTimeout, clearTimeout })
+        window.WeKnora.open()
+        assert.equal(document.body.children[1].children[0].src, base + '/embed/docs')
+        window.WeKnora.destroy()
+      }
+    }
+  }
+})
 
 test('embed iframe and token endpoint stay idle until the widget opens', async () => {
   const source = readFileSync(new URL('./public/weknora-widget.js', import.meta.url), 'utf8')

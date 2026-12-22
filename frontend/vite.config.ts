@@ -80,10 +80,14 @@ function pdfJsAssets(): Plugin {
     configResolved(config) {
       const pdfjsBuild = require.resolve('pdfjs-dist/legacy/build/pdf.mjs')
       packageDir = resolve(dirname(pdfjsBuild), '../..')
-      assetOutput = resolve(config.root, config.build.outDir, 'pdfjs')
+      assetOutput = resolve(config.root, config.build.outDir, dirname(config.build.assetsDir), 'pdfjs')
     },
-    closeBundle() {
-      copyPdfJsAssets(packageDir, assetOutput)
+    writeBundle: {
+      order: 'pre',
+      sequential: true,
+      handler() {
+        copyPdfJsAssets(packageDir, assetOutput)
+      },
     },
   }
 }

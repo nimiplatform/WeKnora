@@ -651,6 +651,17 @@ export function buildEmbedSnippet(channelId: string, token?: string) {
   return `<iframe src="${url}" style="width:400px;height:600px;border:none;border-radius:12px" allow="clipboard-write"></iframe>`
 }
 
+function widgetScriptAttributes(base: string): string[] {
+  if (typeof __NIMI_WEKNORA_RELEASE_BASE__ === 'string' && base === window.location.origin) {
+    // The widget otherwise infers the iframe route from the script directory.
+    return [
+      `src="${escapeHtmlAttr(`${base}${__NIMI_WEKNORA_RELEASE_BASE__}weknora-widget.js`)}"`,
+      `data-base-url="${escapeHtmlAttr(base)}"`,
+    ]
+  }
+  return [`src="${escapeHtmlAttr(`${base}/weknora-widget.js`)}"`]
+}
+
 export function buildWidgetSnippet(
   channelId: string,
   token: string,
@@ -659,7 +670,7 @@ export function buildWidgetSnippet(
   const base = safeBaseUrl(opts?.baseUrl)
   const position = opts?.position || 'bottom-right'
   const attrs = [
-    `src="${escapeHtmlAttr(`${base}/weknora-widget.js`)}"`,
+    ...widgetScriptAttributes(base),
     `data-channel="${escapeHtmlAttr(channelId)}"`,
     `data-token="${escapeHtmlAttr(token)}"`,
     `data-position="${escapeHtmlAttr(position)}"`,
@@ -686,7 +697,7 @@ export function buildSecureWidgetSnippet(
   const position = opts?.position || 'bottom-right'
   const endpoint = opts?.tokenEndpoint || SECURE_TOKEN_ENDPOINT_PLACEHOLDER
   const attrs = [
-    `src="${escapeHtmlAttr(`${base}/weknora-widget.js`)}"`,
+    ...widgetScriptAttributes(base),
     `data-channel="${escapeHtmlAttr(channelId)}"`,
     `data-token-endpoint="${escapeHtmlAttr(endpoint)}"`,
     `data-position="${escapeHtmlAttr(position)}"`,

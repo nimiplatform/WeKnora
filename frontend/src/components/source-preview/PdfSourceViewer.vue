@@ -88,7 +88,8 @@ async function openDocument(data: ArrayBuffer) {
   const lib = await loadPdfJs()
   pdfjs = lib
   if (disposed) return
-  const assetBase = `${import.meta.env.BASE_URL}pdfjs/`
+  const base = typeof __NIMI_WEKNORA_RELEASE_BASE__ === 'string' ? __NIMI_WEKNORA_RELEASE_BASE__ : import.meta.env.BASE_URL
+  const assetBase = `${base}pdfjs/`
   // pdf.js takes ownership of the buffer; keep the caller's copy intact.
   const task = lib.getDocument({
     data: new Uint8Array(data.slice(0)),

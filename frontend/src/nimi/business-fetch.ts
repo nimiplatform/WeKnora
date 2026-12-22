@@ -4,7 +4,6 @@ import {
   businessStorage,
   businessViewSignal,
   clearBusinessViewState,
-  isSnapshotRevoked,
   setBusinessView,
 } from './account-binding'
 import { createSessionLifecycleController } from './lifecycle'
@@ -193,7 +192,7 @@ export async function connectWebWorkspace(): Promise<void> {
     activeWebController.refreshTunnelStatus(activeShell.tunnelStatus ?? null)
   }
   const state = activeWebController?.getState()
-  if (state?.revokedLatched || isSnapshotRevoked(activeShell?.snapshot)) {
+  if (state?.revokedLatched || activeShell?.snapshot.revoked) {
     throw new Error(
       message(
         'Access to this PC workspace was paused or revoked. Sign in or re-approve in Nimi Home.',
@@ -206,8 +205,8 @@ export async function connectWebWorkspace(): Promise<void> {
       message('Sign in with Nimi to open this library.', '请先登录 Nimi 以打开此知识库。'),
     )
   }
-  const runtime = activeShell?.snapshot.runtime
-  if (runtime?.status !== 'connected') {
+  const scope = activeShell?.snapshot.view?.scope
+  if (!scope) {
     throw new Error(
       message('Reconnect to your PC to open this library.', '请重新连接保存知识库的电脑。'),
     )
@@ -295,16 +294,16 @@ export async function businessFetch(
   // business-account Bearer JWT in an app-scoped header that the PC tunnel
   // forwarder validates and maps to loopback Go auth.
   const state = activeWebController?.getState()
-  const runtime = activeShell?.snapshot.runtime
-  const view = state && !state.revokedLatched && !isSnapshotRevoked(activeShell?.snapshot)
+  const scope = activeShell?.snapshot.view?.scope
+  const view = state && !state.revokedLatched && !activeShell?.snapshot.revoked
     ? state.activeViewKey
     : null
   const lifetime = view && businessViewSignal(view)
-  if (!lifetime || runtime?.status !== 'connected') {
+  if (!lifetime || !scope) {
     throw new DOMException('Workspace disconnected', 'AbortError')
   }
   const requestSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
-  const signal = AbortSignal.any([runtime.scope.signal, lifetime, ...(requestSignal ? [requestSignal] : [])])
+  const signal = AbortSignal.any([scope.signal, lifetime, ...(requestSignal ? [requestSignal] : [])])
   signal.throwIfAborted()
   headers.delete(WEKNORA_AUTH_HEADER)
   const authHeader = headers.get('authorization')?.trim()
