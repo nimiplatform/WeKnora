@@ -1,3 +1,9 @@
+> **Nimi 独立适配版** · 原项目 [Tencent/WeKnora](https://github.com/Tencent/WeKnora)
+>
+> 本分支由 Nimi 维护，并非原项目官方发行，也不代表原项目方背书。[向 Nimi 反馈本版问题](https://github.com/nimiplatform/WeKnora/issues)。
+>
+> 欢迎原项目方接续维护。即使许可允许继续使用，我们也会按原项目方的意愿撤下适配版。[开源适配原则](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.zh-CN.md) · [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai)
+
 <p align="center">
   <a href="https://weknora.weixin.qq.com">
     <picture>
@@ -415,6 +421,8 @@ make dev-frontend   # 启动前端（新终端）
 文档站与产品主页的源码位于 [`website-docs/`](./website-docs/README.md)。使用 Node.js 24 运行 `cd website-docs && npm run setup && npm run build && npm run preview` 即可同时预览两者；统一的静态产物在 `/` 提供主页、在 `/docs/` 提供文档。Nginx 与 Docker 部署方式见该目录的 README。
 
 ## 贡献指南
+
+Nimi 适配版请[向 Nimi 反馈](https://github.com/nimiplatform/WeKnora/issues)。以下渠道供原版使用。
 
 欢迎通过 [Issue](https://github.com/Tencent/WeKnora/issues) 反馈问题或提交 Pull Request。
 

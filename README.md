@@ -1,3 +1,9 @@
+> **Independent Nimi adaptation** of [Tencent/WeKnora](https://github.com/Tencent/WeKnora)
+>
+> Nimi maintains this unofficial fork. No upstream endorsement is implied. [Report issues with this version to Nimi](https://github.com/nimiplatform/WeKnora/issues).
+>
+> Upstream maintainers are welcome to take over the integration. We honor requests to remove it even when the license allows continued use. [Adaptation policy](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.md) · [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai)
+
 <p align="center">
   <a href="https://weknora.weixin.qq.com">
     <picture>
@@ -429,6 +435,8 @@ See the [Development guide](https://weknora.weixin.qq.com/docs/06-development/01
 The documentation site and product homepage are built from [`website-docs/`](./website-docs/README.md). With Node.js 24, run `cd website-docs && npm run setup && npm run build && npm run preview` to preview both together; the unified static output serves the homepage at `/` and documentation at `/docs/`. See the directory's README for Nginx and Docker deployment.
 
 ## Contributing
+
+For the Nimi edition, [report issues to Nimi](https://github.com/nimiplatform/WeKnora/issues). The following channels are for the original project.
 
 Welcome to submit [Issues](https://github.com/Tencent/WeKnora/issues) or Pull Requests.
 
