@@ -16,7 +16,7 @@
     "@nimiplatform/sdk": "^0.27.1"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "^0.18.1",
+    "@nimiplatform/app-tools": "^0.18.4",
     "@nimiplatform/nimi-coding": "^0.7.1",
     "@electron/packager": "^20.3.0",
     "electron": "45.8.2",
