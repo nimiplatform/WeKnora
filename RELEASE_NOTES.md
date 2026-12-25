@@ -1,3 +1,7 @@
+# WeKnora 0.9.8 for Nimi
+
+- Publish dual-platform desktop packages via `@nimiplatform/app-tools@0.18.4` and the updated Apple Silicon build workflow.
+
 # WeKnora 0.9.7 for Nimi
 
 - Knowledge base requests use the current workspace after reconnecting. An expired session can no longer grant access.
